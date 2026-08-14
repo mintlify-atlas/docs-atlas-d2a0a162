@@ -1,7 +1,7 @@
 ---
 title: "State Management: Global Store and Persistence Helpers"
 sidebarTitle: "State Management"
-description: "Fault Diagnosis uses a module-level global store in store.ts. This reference covers exported state variables, setter functions, and helper utilities for reading and writing analysis data."
+description: "Module-level global store in store.ts: exported state variables, setter functions, 5 Whys helpers, date formatters, and DOM action-state utilities."
 ---
 
 Application state in Fault Diagnosis lives in `src/state/store.ts` as module-level exported `let` variables. There is no reactive framework — components import these variables directly and call the exported setter functions to update them. After a setter is called, the relevant UI function is re-invoked manually to reflect the new state. This architecture keeps the bundle small and avoids framework coupling while still providing a single source of truth for all analysis data.
@@ -154,7 +154,7 @@ Action items are rendered as DOM card elements. These helpers read from and writ
 ```typescript
 getAccionesFromDOM(tipo: string): Accion[]
 ```
-Reads all action cards inside `#accionesCorrectivaS` or `#accionesPreventivas` (depending on `tipo`) and returns an array of `Accion` objects. DOM element IDs follow the pattern `accion-{tipo}-{index}-{field}`.
+Reads all action cards inside `#accionesCorrectivas` or `#accionesPreventivas` (depending on `tipo`) and returns an array of `Accion` objects. DOM element IDs follow the pattern `accion-{tipo}-{index}-{field}`.
 
 ```typescript
 reindexAcciones(tipo: string): void

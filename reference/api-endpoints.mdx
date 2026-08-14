@@ -1,7 +1,7 @@
 ---
-title: "REST API Endpoints for Analysis Storage"
+title: "REST API Endpoints for Analysis Storage (Fault Diagnosis)"
 sidebarTitle: "API Endpoints"
-description: "Fault Diagnosis exposes five REST endpoints for saving, loading, checking, updating, and deleting analysis records — served by Vite middleware locally and Vercel functions in production."
+description: "Five REST endpoints for saving, loading, checking, updating, and deleting analyses — Vite middleware in dev, Vercel serverless functions in production."
 ---
 
 The application exposes a small REST API under `/api/` that handles analysis persistence. In development, these routes are handled by a custom Vite middleware plugin (`analysisStoragePlugin`) registered in `vite.config.ts`, which reads from and writes to `analyses/analisis.json` on the local filesystem. In production on Vercel, the same routes are served by serverless functions in the `api/` directory, using [Vercel Blob](https://vercel.com/docs/storage/vercel-blob) (`analysis.json`) as the backing store.
@@ -68,7 +68,7 @@ Replaces the entire analyses list with the provided array. This is the primary w
 { "success": true, "id": "analisis", "filename": "analisis.json" }
 ```
 
-In production the Vercel handler returns `count` (number of entries written) instead of `id` and `filename`, but the `success: true` shape is the same.
+In production the Vercel handler returns `{ "success": true, "count": <n>, "filename": "analysis.json" }` — note `filename` is `"analysis.json"` (the Vercel Blob key) rather than `"analisis.json"` (the local filesystem filename).
 
 ---
 

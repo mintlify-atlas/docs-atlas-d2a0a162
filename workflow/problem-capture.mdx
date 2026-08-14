@@ -1,7 +1,7 @@
 ---
 title: "Problem Capture: Record Machine Failures Systematically"
 sidebarTitle: "Problem Capture"
-description: "The Problem Capture step collects machine identity, failure dates, downtime, symptoms, and responsible engineer — the context that anchors the entire RCA analysis."
+description: "Problem Capture collects machine identity, failure dates, downtime, symptoms, and responsible engineer — the context that anchors the entire RCA."
 ---
 
 Problem Capture is the first and mandatory step of every root cause analysis in Fault Diagnosis. It establishes the factual context — which machine failed, when it failed, how long it was out of service, and who is accountable — that every subsequent step references. All downstream tabs (Ishikawa Diagram, 5 Whys, and Action Plan) remain locked until this step contains at least a problem description.
@@ -62,7 +62,7 @@ The selected dates are written to a hidden `<input type="hidden">` inside the co
 ## Auto-Save
 
 <Note>
-  Every `input` and `change` event on any Problem Capture field triggers `persistCurrentState()`, which serializes the current `rcaData` object to `localStorage` under the key `rcaData`. There is no manual save button for individual fields. If you close the browser tab and return, the wizard reloads exactly where you left off.
+  Problem Capture fields do not individually trigger `persistCurrentState()`. State is persisted to `localStorage` (key `rcaData`) when you navigate between steps, when the date picker value changes, and when action plan fields change. Typing in text fields such as `descripcionProblema` updates `updateClearAllButton` in real time but does not write to `localStorage` until a navigation or save event occurs. If you close the browser tab and return, the wizard reloads from the last persisted snapshot.
 </Note>
 
 ## Unlocking the Next Step

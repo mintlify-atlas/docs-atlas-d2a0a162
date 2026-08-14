@@ -1,7 +1,7 @@
 ---
-title: "5 Whys Analysis: Trace Causes to the Root Level"
+title: "5 Whys Analysis: Trace Every Cause to the Root Level"
 sidebarTitle: "5 Whys"
-description: "The 5 Whys wizard guides engineers through up to five levels of causal questioning. The deepest answered level becomes the root cause shown in the summary sidebar."
+description: "The 5 Whys wizard guides engineers through up to five causal levels. The deepest answered level becomes the root cause shown in the summary and exports."
 ---
 
 The 5 Whys technique works by asking "Why did this occur?" repeatedly — each answer becomes the subject of the next question — until the investigation reaches a cause that is actionable and fundamental. Fault Diagnosis structures this process as a sequential wizard with up to five levels. You can stop at any level between 1 and 5 by clicking **Finish**, declaring that level as the root cause. The identified root cause is automatically surfaced in the summary sidebar, included in PDF and Excel exports, and recorded in the Pareto history.
@@ -29,7 +29,7 @@ The 5 Whys wizard operates in one of three states at any given time:
     At any level from 1 to 5, clicking **Finish** (`whysFinish`) marks the current level as the root cause. The wizard validates the input, saves the answer, clears any answers stored beyond the current level, and sets `wizardLevel` to `0` (completed state). The completed view shows a summary card with the identified root cause.
   </Step>
   <Step title="Use Back to return to a previous level">
-    Clicking **Back** (`whysPrev`) decrements `wizardLevel` by one. All answers stored at levels at or above the current active level are cleared — going back to Level 2 removes the answer for Level 2 and any answers for Levels 3 through 5. This ensures the causal chain remains consistent when you revise an earlier answer.
+    Clicking **Back** (`whysPrev`) decrements `wizardLevel` by one. The current active level and all levels above it are cleared — for example, while on Level 3, clicking Back clears Levels 3, 4, and 5 and re-activates Level 2 for editing. Level 2's previously saved answer is preserved in the timeline until you overwrite it. This ensures the causal chain remains consistent when you revise an earlier answer.
   </Step>
   <Step title="Edit a completed wizard">
     After finishing, click **Edit** to re-enter the wizard at the last filled level. The `whysEdit(level)` function sets `wizardLevel` to the specified level and clears all levels above it, returning you to an active input state. You can also click the edit icon on any individual timeline entry to jump directly to that level.
@@ -81,12 +81,11 @@ Click the chevron button at the top of the timeline to toggle its visibility. Th
 
 ## Clearing the Wizard
 
-Clicking the **Clear** button for the 5 Whys step calls `clearWhys`, which:
+Clicking the **Clear** button for the 5 Whys step triggers `clearCurrentStep`, which prompts for confirmation and then calls `clearWhys`. The `clearWhys` function:
 
-1. Prompts for confirmation before making any changes.
-2. Resets `rcaData.whys` to `{ why1: '', why2: '', why3: '', why4: '', why5: '', wizardLevel: 1 }`.
-3. Re-renders the wizard to the empty Level 1 state.
-4. Persists the cleared state to `localStorage`.
+1. Resets `rcaData.whys` to `{ why1: '', why2: '', why3: '', why4: '', why5: '', wizardLevel: 1 }`.
+2. Re-renders the wizard to the empty Level 1 state.
+3. Syncs the plan summary and persists the cleared state to `localStorage`.
 
 <Note>
   The root cause identified in the 5 Whys wizard is automatically recorded in the Pareto frequency history when a PDF or Excel report is exported. Over time, recurring root causes accumulate frequency counts that are reflected in the Pareto chart included in multi-analysis exports.

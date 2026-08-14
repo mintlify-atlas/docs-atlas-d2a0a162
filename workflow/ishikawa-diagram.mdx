@@ -1,7 +1,7 @@
 ---
 title: "Ishikawa Diagram: Visualize Causes Across 6M Categories"
 sidebarTitle: "Ishikawa Diagram"
-description: "Build a fishbone diagram by entering potential causes in the six 6M categories. Fault Diagnosis renders the diagram on an HTML canvas and embeds it in PDF and Excel exports."
+description: "Build a fishbone diagram by entering causes in the six 6M categories. Fault Diagnosis renders it on an HTML canvas and embeds it in PDF and Excel exports."
 ---
 
 The Ishikawa diagram — also called a fishbone or cause-and-effect diagram — is a structured visual tool for mapping all the potential contributing factors of a problem back to their source. In Fault Diagnosis, the diagram is generated entirely in the browser by the `createIshikawaImage` renderer, which draws the fishbone onto an HTML `<canvas>` element from the text you enter in six category fields. The resulting image is displayed in a full-screen modal and automatically embedded in PDF and Excel exports.
@@ -46,8 +46,8 @@ Causes entered in the textareas are read from the DOM and written to `rcaData.is
 ## Generating the Diagram
 
 <Steps>
-  <Step title="Fill at least one category textarea">
-    Type potential causes into one or more of the six category textareas. The **Generate Diagram** button (`btn-generar-ishikawa`) is disabled until all six fields contain content.
+  <Step title="Fill all six category textareas">
+    Type potential causes into each of the six category textareas. The **Generate Diagram** button (`btn-generar-ishikawa`) is disabled until all six fields contain content.
   </Step>
   <Step title="Click Generate Diagram">
     Click the **Generate Diagram** button. The application calls `generateIshikawaPreview`, which passes the current textarea values and the problem description from Problem Capture to `createIshikawaImage`. The renderer draws the fishbone on an off-screen canvas at 2× resolution and exports a PNG data URL.

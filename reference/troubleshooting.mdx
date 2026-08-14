@@ -1,7 +1,7 @@
 ---
-title: "Troubleshooting Common Fault Diagnosis Issues"
+title: "Troubleshooting Guide for Fault Diagnosis Deployments"
 sidebarTitle: "Troubleshooting"
-description: "Solutions to common issues with Fault Diagnosis: data not persisting, Ishikawa diagram not rendering, PDF/Excel export errors, and Vercel deployment problems."
+description: "Fix common Fault Diagnosis problems: data loss, Ishikawa rendering, PDF/Excel export failures, Vercel Blob setup, and browser compatibility issues."
 ---
 
 This page covers the most common issues encountered when running and deploying Fault Diagnosis, with step-by-step solutions. Issues are grouped by area: data and storage, the Ishikawa diagram, export (PDF and Excel), local development, and browser compatibility.
@@ -205,11 +205,11 @@ Unhandled errors and promise rejections are automatically captured:
 
 ```typescript
 window.addEventListener('unhandledrejection', (event) => {
-  logError('unhandledRejection', event.reason?.message ?? String(event.reason), event.reason);
+  logError('unhandledRejection', event.reason?.message || String(event.reason), event.reason);
 });
 
 window.addEventListener('error', (event) => {
-  logError('uncaughtError', event.message, { filename: event.filename, lineno: event.lineno });
+  logError('uncaughtError', event.error?.message || event.message, { message: event.message, filename: event.filename, lineno: event.lineno });
 });
 ```
 

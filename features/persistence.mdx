@@ -1,7 +1,7 @@
 ---
 title: "Data Persistence: Auto-Save, JSON, and Vercel Blob"
 sidebarTitle: "Persistence"
-description: "Fault Diagnosis uses a three-layer storage strategy: in-memory state, localStorage auto-save for the active wizard, and server-side JSON or Vercel Blob for committed analyses."
+description: "Fault Diagnosis uses three storage layers: in-memory state, localStorage auto-save for the active wizard, and server-side JSON or Blob for saved analyses."
 ---
 
 Fault Diagnosis uses a **three-layer persistence model** to ensure your work is never lost. The active wizard draft is continuously auto-saved to `localStorage` as you type. Completed analyses are explicitly committed to the server (or Vercel Blob in production). An in-memory state layer drives the reactive UI. Each layer has clear responsibilities, and every server operation has a `localStorage` fallback.
@@ -36,7 +36,7 @@ Fault Diagnosis uses a **three-layer persistence model** to ensure your work is 
     | `savedAnalyses` | JSON (`AnalysisEntry[]`) | `lsSaveAll()` after every server write | `lsLoadAll()` as fallback when server is unreachable |
     | `paretoHistory` | JSON (`Record<string, Record<string, number>>`) | `recordRootCauseForPareto()` on PDF/Excel export | `getParetoHistory()` when rendering charts |
     | `rcaCurrentStep` | string | Wizard step navigation | Page load — restores last active step |
-    | `wizardCleared` | string (`'true'`) | After wizard clear action | Page load — prevents auto-fill of a cleared form |
+    | `wizardCleared` | string (`'true'`) | `clearAll()` after wizard clear; removed by `clearAllFromTable()` | Not read on page load; used as a bookkeeping marker only |
 
     All `localStorage` operations are wrapped in try/catch blocks. If storage is full or unavailable the operation is silently skipped so the rest of the application continues to function.
   </Tab>
@@ -67,7 +67,7 @@ export function persistCurrentState(): void {
 }
 ```
 
-On page load, `localStorage.getItem('rcaData')` is read and, if present, used to restore the in-progress wizard — provided the `wizardCleared` flag is not set to `'true'`.
+On page load, `localStorage.getItem('rcaData')` is read and, if present, used to restore the in-progress wizard unconditionally.
 
 ## Committing an Analysis
 
@@ -98,7 +98,7 @@ export async function updateEntryById(id: string, data: RCAData): Promise<void>
 | `savedAnalyses` | JSON (`AnalysisEntry[]`) | Mirror of server analyses list — used as fallback when API is unavailable |
 | `paretoHistory` | JSON (`Record<string, Record<string, number>>`) | Root cause frequency per machine, accumulated on each PDF/Excel export |
 | `rcaCurrentStep` | string | Last active wizard step: `'captura'` \| `'ishikawa'` \| `'5whys'` \| `'plan'` |
-| `wizardCleared` | string | Set to `'true'` after the wizard is explicitly cleared, preventing the cleared form from being auto-restored on reload |
+| `wizardCleared` | string | Set to `'true'` by `clearAll()` after the wizard is explicitly cleared; removed by `clearAllFromTable()`. Not checked on page load — serves as a bookkeeping marker. |
 
 ## AnalysisEntry Structure
 

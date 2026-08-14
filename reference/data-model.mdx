@@ -1,7 +1,7 @@
 ---
-title: "Data Model: TypeScript Interfaces for RCA Records"
+title: "Data Model: TypeScript Interfaces for RCA Analysis"
 sidebarTitle: "Data Model"
-description: "Complete reference for the TypeScript data model used by Fault Diagnosis — RCAData, RCACaptura, RCAWhys, RCAIshikawa, RCAAcciones, Accion, and AnalysisEntry interfaces."
+description: "TypeScript interfaces for Fault Diagnosis — RCAData, RCACaptura, RCAWhys, RCAIshikawa, RCAAcciones, Accion, AnalysisEntry, ParetoItem, and Ishikawa config."
 ---
 
 All analysis data in Fault Diagnosis is typed via TypeScript interfaces defined in `src/state/store.ts`. These types are used throughout the application for state management, localStorage persistence, REST API serialization, PDF/Excel export, and the Ishikawa canvas renderer. Understanding the shape of each interface is essential when working with saved analyses, building export pipelines, or extending the wizard.

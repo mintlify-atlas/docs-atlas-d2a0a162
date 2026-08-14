@@ -1,7 +1,7 @@
 ---
 title: "Fault Diagnosis: Root Cause Analysis for Manufacturing"
 sidebarTitle: "Introduction"
-description: "Fault Diagnosis is a web-based RCA tool implementing Ishikawa diagrams, 5 Whys, and action planning to help engineers resolve equipment failures systematically."
+description: "A web-based RCA tool guiding engineers through Ishikawa diagrams, 5 Whys, and action planning to systematically resolve equipment failures."
 ---
 
 Fault Diagnosis is a browser-based root cause analysis (RCA) application built for manufacturing and maintenance engineers who need to investigate equipment failures quickly and consistently. Rather than relying on informal troubleshooting, the tool guides teams through a structured four-step workflow — from capturing the initial symptom all the way to assigning corrective and preventive actions — so that every incident is documented in the same repeatable format and the underlying cause, not just the symptom, is addressed.
@@ -44,7 +44,7 @@ Fault Diagnosis is built entirely with modern, open-source tooling and ships as 
 - **Vite** — lightning-fast dev server with HMR and optimised production builds
 - **Tailwind CSS v4** — utility-first styling integrated directly into the Vite pipeline
 - **DaisyUI** — accessible component library layered on top of Tailwind, with built-in light (`corporate`) and dark (`corporate-dark`) themes driven by the device's `prefers-color-scheme` setting
-- **jsPDF / pdfmake** — PDF export for individual and bulk analysis reports
+- **jsPDF + pdfmake** — PDF export for individual and bulk analysis reports (jsPDF for diagrams, pdfmake for structured document layout)
 - **ExcelJS** — Excel (`.xlsx`) export with formatted worksheets
 - **Notyf** — lightweight toast notifications
 - **SweetAlert2** — rich confirmation dialogs for destructive actions
@@ -55,7 +55,7 @@ Analysis data is kept safe at every layer of the stack:
 
 **Auto-save to localStorage** — as you work through the wizard, the current analysis state is continuously persisted to `localStorage` under the key `rcaData`. If you close the browser mid-analysis, your in-progress work is automatically restored on next load.
 
-**Server-side JSON file (development)** — in the local dev server, a custom Vite middleware intercepts requests to `/api/save-analysis`, `/api/load-analysis`, `/api/check-analysis`, and `/api/delete-analysis` and reads/writes a JSON file at `analyses/analisis.json` on disk. This gives each developer a persistent store that survives page refreshes and browser restarts without any external service dependency.
+**Server-side JSON file (development)** — in the local dev server, a custom Vite middleware intercepts requests to `/api/save-analysis`, `/api/load-analysis`, `/api/check-analysis`, `/api/update-analysis`, and `/api/delete-analysis` and reads/writes a JSON file at `analyses/analisis.json` on disk. This gives each developer a persistent store that survives page refreshes and browser restarts without any external service dependency.
 
 **Vercel Blob (production)** — when the application is deployed to Vercel, the same API surface is served by serverless functions in the `api/` directory that read and write a private blob named `analysis.json` via `@vercel/blob`. The blob is always fetched with `cache=0` to ensure reads immediately reflect the latest write.
 

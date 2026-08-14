@@ -1,7 +1,7 @@
 ---
-title: "Data Table: View and Manage All Saved Analyses"
+title: "Data Table: View and Manage All Saved RCA Analyses"
 sidebarTitle: "Data Table"
-description: "The Data Table view lists all saved RCA analyses with filtering, inline editing, per-section tabs, bulk PDF/Excel export, and row-level edit and delete operations."
+description: "The Data Table view lists all saved RCA analyses with filtering, inline editing, tabbed sections, PDF/Excel bulk export, and row-level edit and delete."
 ---
 
 The **Data Table** ("Todos los datos" view) presents all saved RCA analyses in a single tabular layout. Every committed analysis entry appears as a row you can filter by date or machine, edit inline, export individually, or bulk-export to PDF or Excel — all without leaving the current page.
@@ -100,7 +100,7 @@ Three export buttons appear at the top of the Data Table view.
     Exports **all** saved analyses to a single PDF document via `window.__exportFullPDF` → `exportAllPDF(savedAnalyses)`. Each analysis starts on a new page.
   </Card>
   <Card title="Export All Excel" icon="file-excel">
-    Exports **all** saved analyses to an `.xlsx` workbook via `window.__exportFullExcel` → `exportAllExcel(savedAnalyses)`. Analyses are grouped by machine on the Información sheet.
+    Exports the currently **filtered** analyses to an `.xlsx` workbook via `window.__exportFullExcel` → `exportFilteredTableExcel()` → `exportFilteredExcel(filtered, filterLabel)`. Applies the active Mes-Año and Máquina filters before exporting.
   </Card>
 </CardGroup>
 

@@ -1,10 +1,10 @@
 ---
-title: "Deploy Fault Diagnosis to Vercel"
+title: "Build and Deploy Fault Diagnosis to Vercel with Blob Storage"
 sidebarTitle: "Deployment"
-description: "Build and deploy Fault Diagnosis to Vercel with Blob storage for persistent analysis data. Covers environment variables, build settings, and the API serverless functions."
+description: "Deploy Fault Diagnosis to Vercel with Blob storage for persistent analysis data. Covers build settings, environment variables, and the serverless API."
 ---
 
-Fault Diagnosis is designed to deploy to Vercel out of the box. The `api/` directory contains four TypeScript handler files that Vercel automatically detects and deploys as serverless functions, replacing the Vite development middleware that runs locally. Analysis data is stored persistently in **Vercel Blob**, a managed object-storage service, so records survive across browsers, devices, and deployments.
+Fault Diagnosis is designed to deploy to Vercel out of the box. The `api/` directory contains five TypeScript handler files that Vercel automatically detects and deploys as serverless functions, replacing the Vite development middleware that runs locally. Analysis data is stored persistently in **Vercel Blob**, a managed object-storage service, so records survive across browsers, devices, and deployments.
 
 ## Build for Production
 
@@ -21,14 +21,14 @@ The build script runs two steps in sequence:
 
 To keep initial load times fast, Vite splits the bundle into separate lazy-loaded chunks:
 
-| Chunk | Libraries |
-|---|---|
-| `pdf` | jspdf |
-| `excel` | exceljs |
-| `html2canvas` | html2canvas |
-| `purify` | dompurify |
+| Chunk | Libraries | Notes |
+|---|---|---|
+| `pdf` | jspdf | Direct dependency |
+| `excel` | exceljs | Direct dependency |
+| `html2canvas` | html2canvas | Optional transitive dependency of jspdf |
+| `purify` | dompurify | Optional transitive dependency of jspdf |
 
-These chunks are only downloaded when the user triggers a PDF or Excel export, so the main application bundle stays small.
+These chunks are only downloaded when the user triggers a PDF or Excel export, so the main application bundle stays small. `html2canvas` and `dompurify` are optional dependencies of jspdf (not listed directly in `package.json`) and are given named chunks so they can be cached independently.
 
 ## Deploy to Vercel
 
@@ -83,16 +83,17 @@ These chunks are only downloaded when the user triggers a PDF or Excel export, s
 
 ## Vercel Blob Storage
 
-In production, all analysis data is stored in **Vercel Blob** rather than the local `analyses/analisis.json` file used during development. The four serverless functions in `api/` implement the same interface as the Vite middleware, so the frontend code requires no changes between environments.
+In production, all analysis data is stored in **Vercel Blob** rather than the local `analyses/analisis.json` file used during development. The five serverless functions in `api/` implement the same interface as the Vite middleware, so the frontend code requires no changes between environments.
 
 | Function | HTTP method | Path | Description |
 |---|---|---|---|
 | `api/save-analysis.ts` | `POST` | `/api/save-analysis` | Writes `{ analyses: [...] }` to the private blob `analysis.json` |
 | `api/load-analysis.ts` | `GET` | `/api/load-analysis` | Reads and returns `{ analyses: [...] }` from the blob |
 | `api/check-analysis.ts` | `GET` | `/api/check-analysis` | Returns `{ exists, count }` without loading the full payload |
+| `api/update-analysis.ts` | `PUT` | `/api/update-analysis` | Overwrites the full analyses list in the blob |
 | `api/delete-analysis.ts` | `DELETE` | `/api/delete-analysis` | Deletes the blob entirely |
 
-All four functions check for `BLOB_READ_WRITE_TOKEN` at runtime. If the token is absent, they respond with `{ blobUnavailable: true }` and the frontend falls back to localStorage transparently.
+All five functions check for `BLOB_READ_WRITE_TOKEN` at runtime. If the token is absent, they respond with `{ blobUnavailable: true }` and the frontend falls back to localStorage transparently.
 
 To avoid stale CDN responses after a write, `load-analysis` and `check-analysis` append `?cache=0` to the blob's download URL and pass the token in an `Authorization` header, ensuring the latest data is always returned.
 
@@ -113,7 +114,7 @@ To avoid stale CDN responses after a write, `load-analysis` and `check-analysis`
     - **Token required:** None
     - **Persistence scope:** Local filesystem — data survives restarts but is not shared between machines
 
-    ```
+    ```text
     Browser → Vite dev server middleware → analyses/analisis.json
     ```
   </Tab>
@@ -125,12 +126,12 @@ To avoid stale CDN responses after a write, `load-analysis` and `check-analysis`
     - **Token required:** `BLOB_READ_WRITE_TOKEN`
     - **Persistence scope:** Cloud — data is shared across all browsers, devices, and deployments
 
-    ```
+    ```text
     Browser → Vercel Edge → Serverless function → Vercel Blob
     ```
   </Tab>
 </Tabs>
 
 <Warning>
-  Without `BLOB_READ_WRITE_TOKEN` set in the production environment, all four API functions will return `{ blobUnavailable: true }`. The application will fall back to the browser's `localStorage`, meaning analyses are stored only in the current browser. Data will **not** persist across different browsers, devices, or private/incognito sessions, and will be lost if the user clears their browser storage.
+  Without `BLOB_READ_WRITE_TOKEN` set in the production environment, all five API functions will return `{ blobUnavailable: true }`. The application will fall back to the browser's `localStorage`, meaning analyses are stored only in the current browser. Data will **not** persist across different browsers, devices, or private/incognito sessions, and will be lost if the user clears their browser storage.
 </Warning>

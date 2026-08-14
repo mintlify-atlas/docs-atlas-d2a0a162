@@ -1,5 +1,5 @@
 ---
-title: "Get Started with Fault Diagnosis in 3 Steps"
+title: "Fault Diagnosis Quickstart: Clone, Install, and Run Locally"
 sidebarTitle: "Quickstart"
 description: "Clone the repository, install dependencies, and launch Fault Diagnosis locally in under two minutes. Covers dev server setup and first analysis creation."
 ---
@@ -78,7 +78,7 @@ This quickstart walks you through setting up Fault Diagnosis on your local machi
 
 ## Project Structure
 
-```
+```text
 src/
 ├── main.ts                # App initialisation, navigation, global event handlers
 ├── style.css              # Global styles (Tailwind + custom)
@@ -86,21 +86,30 @@ src/
 │   └── store.ts           # Global state, TypeScript types, helper functions
 ├── components/
 │   ├── data-table.ts      # Data table with inline editing
+│   ├── datepicker.ts      # Date picker component
 │   ├── drawer.ts          # Summary side panel
+│   ├── ishikawa.ts        # Ishikawa diagram rendering and interaction
+│   ├── log-viewer.ts      # In-app log viewer
+│   ├── navigation.ts      # Step navigation, tab locks, resumen sync
 │   ├── plan.ts            # Action plan (corrective / preventive)
 │   └── whys-wizard.ts     # 5 Whys step wizard
 ├── services/
-│   ├── analysisStorage.ts # JSON file CRUD (save, load, check, delete)
-│   ├── exportPDF.ts       # PDF export
-│   ├── exportExcel.ts     # Excel export
+│   ├── analysisStorage.ts # JSON file CRUD (save, load, check, delete, update)
+│   ├── exportPDF.ts       # PDF export (jsPDF + pdfmake)
+│   ├── exportExcel.ts     # Excel export (ExcelJS)
 │   ├── ishikawaHistory.ts # Per-machine Ishikawa history
+│   ├── ishikawaRenderer.ts# SVG/canvas rendering for the fishbone diagram
 │   └── pareto.ts          # Accumulated Pareto chart data
 ├── utils/
 │   ├── confirm.ts         # SweetAlert2 confirmation dialogs
 │   ├── dom.ts             # Canvas utility helpers
-│   └── text.ts            # Text formatting helpers
+│   ├── download.ts        # File download helpers
+│   ├── errorHandler.ts    # Global error handling
+│   ├── logger.ts          # Structured logging
+│   ├── text.ts            # Text formatting helpers
+│   ├── toast.ts           # Toast notification helpers
+│   └── ui.ts              # Generic UI utilities (modal, focus traps)
 └── assets/
-    └── logo.png           # Corporate logo
 ```
 
 ## Next Steps
