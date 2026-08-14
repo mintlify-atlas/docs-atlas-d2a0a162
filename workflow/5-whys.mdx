@@ -1,0 +1,93 @@
+---
+title: "5 Whys Analysis: Trace Causes to the Root Level"
+sidebarTitle: "5 Whys"
+description: "The 5 Whys wizard guides engineers through up to five levels of causal questioning. The deepest answered level becomes the root cause shown in the summary sidebar."
+---
+
+The 5 Whys technique works by asking "Why did this occur?" repeatedly — each answer becomes the subject of the next question — until the investigation reaches a cause that is actionable and fundamental. Fault Diagnosis structures this process as a sequential wizard with up to five levels. You can stop at any level between 1 and 5 by clicking **Finish**, declaring that level as the root cause. The identified root cause is automatically surfaced in the summary sidebar, included in PDF and Excel exports, and recorded in the Pareto history.
+
+## Wizard States
+
+The 5 Whys wizard operates in one of three states at any given time:
+
+| State | `wizardLevel` value | Description |
+|---|---|---|
+| **Active** | 1 – 5 | One level is currently active with an input field. Completed previous levels appear in the collapsible timeline above. |
+| **Completed** | 0 | The wizard has been finished. The root cause level is shown in a summary card. An **Edit** button allows returning to the wizard. |
+| **Empty** | 1 (no content) | Starting state, or after the wizard has been cleared. Level 1 input is shown with no timeline entries. |
+
+## Navigating the Wizard
+
+<Steps>
+  <Step title="Describe the immediate cause at Level 1">
+    The Level 1 input is focused automatically when you enter the 5 Whys step. Type the immediate reason the problem occurred in the text field labeled **¿Por qué ocurrió el problema?**
+  </Step>
+  <Step title="Click Next to advance">
+    Click the **Next** button (`whysNext`). The wizard validates that the input contains text before advancing — if the field is empty, a warning toast appears and focus is returned to the input. When valid, the current level's answer is saved to `rcaData.whys.why<N>` and `wizardLevel` increments by one. The answered level moves into the timeline and a new input appears for Level 2.
+  </Step>
+  <Step title="Optionally click Finish at any level">
+    At any level from 1 to 5, clicking **Finish** (`whysFinish`) marks the current level as the root cause. The wizard validates the input, saves the answer, clears any answers stored beyond the current level, and sets `wizardLevel` to `0` (completed state). The completed view shows a summary card with the identified root cause.
+  </Step>
+  <Step title="Use Back to return to a previous level">
+    Clicking **Back** (`whysPrev`) decrements `wizardLevel` by one. All answers stored at levels at or above the current active level are cleared — going back to Level 2 removes the answer for Level 2 and any answers for Levels 3 through 5. This ensures the causal chain remains consistent when you revise an earlier answer.
+  </Step>
+  <Step title="Edit a completed wizard">
+    After finishing, click **Edit** to re-enter the wizard at the last filled level. The `whysEdit(level)` function sets `wizardLevel` to the specified level and clears all levels above it, returning you to an active input state. You can also click the edit icon on any individual timeline entry to jump directly to that level.
+  </Step>
+</Steps>
+
+## Level Labels
+
+Each level presents a specific prompt to guide the investigator. Level 5 explicitly identifies itself as the fundamental root cause.
+
+| Level | Prompt |
+|---|---|
+| 1 | ¿Por qué ocurrió el problema? |
+| 2 | ¿Por qué ocurrió eso? |
+| 3 | ¿Por qué ocurrió eso? |
+| 4 | ¿Por qué ocurrió eso? |
+| 5 | ¿Por qué ocurrió eso? (Causa raíz) |
+
+## Root Cause Detection
+
+The application uses `getCurrentCauseSummary()` to determine which answer to treat as the root cause at any point in time. The logic is:
+
+- If the wizard is **completed** (`wizardLevel === 0`), the function returns the answer from `getLastWhyLevel()` — the highest-numbered level that has a non-empty value.
+- If the wizard is **active** (level 1–5), the function scans backward from the current active level to find the most recent non-empty answer.
+
+```typescript
+// From store.ts
+export function getCurrentCauseSummary(): string {
+  const whys = rcaData.whys || {};
+  if (isWizardCompleted()) {
+    return getWhy(whys, getLastWhyLevel());
+  }
+  const level = getWizardLevel();
+  for (let i = level; i >= 1; i--) {
+    const v = getWhy(whys, i);
+    if (v) return v;
+  }
+  return '';
+}
+```
+
+The return value of `getCurrentCauseSummary()` is used to populate the **Causa Raíz** field in the review drawer, the Plan step summary, and all PDF and Excel export formats.
+
+## Timeline
+
+Completed why levels are displayed in a collapsible timeline above the active input card. Each timeline entry shows the level number, the prompt label, and the answer text. While the wizard is active (not yet finished), each entry also has an inline edit icon that calls `whysEdit(level)` to jump back to that level.
+
+Click the chevron button at the top of the timeline to toggle its visibility. This adds or removes the `whys-timeline-collapsed` class on the `whys-timeline-body` container and rotates the chevron icon accordingly.
+
+## Clearing the Wizard
+
+Clicking the **Clear** button for the 5 Whys step calls `clearWhys`, which:
+
+1. Prompts for confirmation before making any changes.
+2. Resets `rcaData.whys` to `{ why1: '', why2: '', why3: '', why4: '', why5: '', wizardLevel: 1 }`.
+3. Re-renders the wizard to the empty Level 1 state.
+4. Persists the cleared state to `localStorage`.
+
+<Note>
+  The root cause identified in the 5 Whys wizard is automatically recorded in the Pareto frequency history when a PDF or Excel report is exported. Over time, recurring root causes accumulate frequency counts that are reflected in the Pareto chart included in multi-analysis exports.
+</Note>

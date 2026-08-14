@@ -1,0 +1,91 @@
+---
+title: "Action Plan: Define Corrective and Preventive Actions"
+sidebarTitle: "Action Plan"
+description: "Create corrective and preventive actions in the final RCA step. Each action has a description, assignee, due date, priority, and status — exportable to PDF and Excel."
+---
+
+The Action Plan is the fourth and final step of the RCA wizard. It captures the concrete responses to the failure identified earlier in the workflow: corrective actions that fix the immediate issue and preventive actions that eliminate the root cause so the failure cannot recur. When all actions are defined, clicking **Save Analysis** commits the entire RCA record — Problem Capture, Ishikawa, 5 Whys, and Action Plan — to the server and resets the wizard for the next analysis.
+
+## Action Types
+
+The Action Plan step contains two separate sections, each with its own list of action cards:
+
+- **Corrective actions** (`correctivas`) — steps taken to restore normal operation after the current failure. These address the symptom and the immediate cause identified in the investigation.
+- **Preventive actions** (`preventivas`) — systemic changes, process improvements, or controls that prevent the same root cause from producing a future failure.
+
+Both types share the same field structure and are stored together in `rcaData.acciones` as separate arrays.
+
+## Action Fields
+
+Each action in the plan corresponds to the `Accion` interface defined in the application state.
+
+<ParamField path="descripcion" type="string">
+  A clear description of the action to be taken. This is the main free-text field for each action card.
+</ParamField>
+
+<ParamField path="responsable" type="string">
+  The name of the person responsible for executing the action.
+</ParamField>
+
+<ParamField path="fecha" type="string">
+  The target completion date for the action, stored as an ISO date string (`YYYY-MM-DD`). Rendered as a date input with a calendar button to open the date picker.
+</ParamField>
+
+<ParamField path="prioridad" type="'alta' | 'media' | 'baja'">
+  The priority level of the action. Rendered as a dropdown with three options:
+  - `alta` — High (displayed in red in exports and the Data Table)
+  - `media` — Medium (displayed in amber)
+  - `baja` — Low (displayed in green)
+</ParamField>
+
+<ParamField path="estado" type="'listo' | 'en_proceso' | 'pendiente'">
+  The current execution status of the action. Rendered as a dropdown with three options:
+  - `listo` — Done
+  - `en_proceso` — In Progress
+  - `pendiente` — Pending (default for new actions)
+</ParamField>
+
+## Adding Actions
+
+<Steps>
+  <Step title="Click Add Corrective Action or Add Preventive Action">
+    Each section has a dedicated button that calls `addAccion(tipo, persistCurrentState)`, where `tipo` is either `'correctiva'` or `'preventiva'`. This appends a new action card to the corresponding container (`accionesCorrectivas` or `accionesPreventivas`) with default values: today's date, medium priority, and pending status.
+  </Step>
+  <Step title="Fill in the action details">
+    Type a description, enter the responsible person's name, pick a due date using the calendar button, and select a priority and status from the dropdowns. All fields within an action card are independent of each other.
+  </Step>
+  <Step title="Changes auto-save to localStorage">
+    Every `input` and `change` event inside the `accionesCorrectivas` and `accionesPreventivas` containers triggers `persistCurrentState()`. Action data is read from the DOM by `getAccionesFromDOM` and written to `rcaData.acciones` automatically. No manual save button is needed to preserve in-progress work.
+  </Step>
+  <Step title="Remove an action with the trash icon">
+    Each action card has a delete button (trash icon, `accion-delete-btn`) that calls `removeAccion(btn, tipo, persistCurrentState)`. A confirmation dialog appears before the card is removed. After removal, action indexes are re-synchronized by `reindexAcciones` so the state array remains consistent.
+  </Step>
+</Steps>
+
+## Saving the Analysis
+
+Clicking **Save Analysis** — the green button that appears in the step navigation bar when the Action Plan step is active — triggers `saveAnalysis()`. The save process follows these steps:
+
+1. Calls `persistCurrentState()` to flush any unsaved DOM changes to `rcaData`.
+2. Checks that `rcaData.captura.problema` is non-empty. If not, displays a warning and aborts.
+3. Determines whether an existing entry is being edited (`editingEntryId` is set) or a new entry is being created:
+   - **Edit mode**: calls `updateEntryById(entryId, rcaData)` to overwrite the existing server record.
+   - **New entry**: calls `saveAnalysisFile(rcaData)` to append the record to the server's analyses array.
+4. Reloads the full analyses list from the server via `loadAnalysis()` and updates `savedAnalyses` in state.
+5. Displays a success toast.
+6. Clears the wizard completely via `clearAll(true)` and opens the Data Table to show the newly saved record.
+
+## Editing a Saved Analysis
+
+Open the Data Table, locate the analysis entry, and click its **Edit** button. This calls `editEntryById(entryId)`, which:
+
+1. Finds the matching entry in `savedAnalyses` by ID.
+2. Calls `populateWizardFromData` to re-fill every wizard field — date picker, dropdowns, textareas, checkboxes, Ishikawa textareas, 5 Whys levels, and all action plan cards — from the saved data.
+3. Sets `editingEntryId` so the subsequent **Save Analysis** call routes to `updateEntryById` instead of creating a new entry.
+4. Closes the Data Table, switches to the Problem Capture tab, and shows an info toast: **"Editando análisis… guarda en el paso Plan para actualizar."**
+
+After making changes, navigate to the Action Plan step and click **Save Analysis** to write the updated data back to the same entry.
+
+<Warning>
+  Auto-saved data in `localStorage` (the in-progress wizard state) is **not** the same as a server-persisted record. `localStorage` protects your work from browser refreshes but does not create or update any entry in the Data Table. Only clicking **Save Analysis** in the Action Plan step commits the record to the server where it can be exported, shared, or revisited.
+</Warning>

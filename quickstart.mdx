@@ -1,47 +1,115 @@
 ---
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+title: "Get Started with Fault Diagnosis in 3 Steps"
+sidebarTitle: "Quickstart"
+description: "Clone the repository, install dependencies, and launch Fault Diagnosis locally in under two minutes. Covers dev server setup and first analysis creation."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
-
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
+This quickstart walks you through setting up Fault Diagnosis on your local machine and creating your first root cause analysis. By the end you will have the development server running at `http://localhost:5173` and a completed four-step analysis saved to the local JSON store.
 
 ## Prerequisites
 
-Before you begin, you must have:
+<Note>
+  Before you begin, make sure you have the following installed:
 
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
+  - **Node.js 18 or later** — [nodejs.org](https://nodejs.org)
+  - **npm** (bundled with Node.js), **yarn**, or **pnpm**
+</Note>
 
-## Get started
+## Setup
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
+  <Step title="Clone the repository">
+    Clone the project from GitHub and move into the project directory:
 
     ```bash
-    npm install your-package
+    git clone https://github.com/Tria-Software-Solutions/fault_diagnosis.git && cd fault_diagnosis
     ```
   </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
 
-    ```bash
-    your-cli init
-    ```
+  <Step title="Install dependencies">
+    Install all runtime and development dependencies:
+
+    <CodeGroup>
+      ```bash npm
+      npm install
+      ```
+
+      ```bash yarn
+      yarn install
+      ```
+
+      ```bash pnpm
+      pnpm install
+      ```
+    </CodeGroup>
   </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
+
+  <Step title="Start the development server">
+    Launch the Vite dev server with hot module replacement:
 
     ```bash
-    your-cli start
+    npm run dev
     ```
+
+    Vite will print a local URL — open **http://localhost:5173** in your browser. The custom `analysis-storage` Vite middleware starts automatically alongside the dev server and handles all `/api/*` requests by reading and writing `analyses/analisis.json` on disk. No separate backend process is needed.
+  </Step>
+
+  <Step title="Create your first analysis">
+    The application opens on the **Problem Capture** step of the RCA wizard. Work through each step in order:
+
+    1. **Problem Capture** — select the affected machine from the dropdown, pick the event date(s) using the date picker, enter the downtime in hours, describe the observed symptoms, and assign a responsible engineer. Click **Next** to proceed.
+    2. **Ishikawa Diagram** — fill in the cause text fields for any of the six 6M categories (Machine, Method, Materials, Labour, Measurement, Environment) that apply. Click **Generate diagram** to render the fishbone diagram in a full-screen viewer, then click **Save** to commit the data.
+    3. **5 Whys** — type the answer to "Why did this happen?" and click **Next Why** to step deeper. Continue until you reach the root cause, then click **Finish** to lock it in. The timeline on the left tracks your chain of reasoning.
+    4. **Action Plan** — add at least one corrective action and, optionally, one or more preventive actions. Each action requires a description, an owner, a due date, and a priority. Click **Save analysis** to persist the completed analysis to `analyses/analisis.json` and redirect to the data table.
+
+    The completed analysis will appear in the **Data table** view, where you can export it as a PDF or Excel file.
   </Step>
 </Steps>
 
-<Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
+## Available Scripts
 
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
-</Tip>
+| Script | Command | Description |
+|---|---|---|
+| Development server | `npm run dev` | Starts Vite dev server with HMR and the analysis-storage middleware |
+| Production build | `npm run build` | Runs `tsc` then `vite build`, outputting compiled assets to `dist/` |
+| Preview build | `npm run preview` | Serves the `dist/` folder locally to verify the production bundle |
+| Run tests | `npm test` | Executes the Vitest test suite once and exits |
+| Watch tests | `npm run test:watch` | Runs Vitest in interactive watch mode, re-running on file changes |
+
+## Project Structure
+
+```
+src/
+├── main.ts                # App initialisation, navigation, global event handlers
+├── style.css              # Global styles (Tailwind + custom)
+├── state/
+│   └── store.ts           # Global state, TypeScript types, helper functions
+├── components/
+│   ├── data-table.ts      # Data table with inline editing
+│   ├── drawer.ts          # Summary side panel
+│   ├── plan.ts            # Action plan (corrective / preventive)
+│   └── whys-wizard.ts     # 5 Whys step wizard
+├── services/
+│   ├── analysisStorage.ts # JSON file CRUD (save, load, check, delete)
+│   ├── exportPDF.ts       # PDF export
+│   ├── exportExcel.ts     # Excel export
+│   ├── ishikawaHistory.ts # Per-machine Ishikawa history
+│   └── pareto.ts          # Accumulated Pareto chart data
+├── utils/
+│   ├── confirm.ts         # SweetAlert2 confirmation dialogs
+│   ├── dom.ts             # Canvas utility helpers
+│   └── text.ts            # Text formatting helpers
+└── assets/
+    └── logo.png           # Corporate logo
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Workflow Overview" icon="map" href="/workflow/overview">
+    Explore the full four-step RCA workflow in detail — what each step captures, how data flows between steps, and how the Pareto chart aggregates historical results.
+  </Card>
+  <Card title="Deployment" icon="cloud" href="/deployment">
+    Learn how to build for production and deploy to Vercel with Blob storage so analysis data persists across browsers and devices.
+  </Card>
+</CardGroup>

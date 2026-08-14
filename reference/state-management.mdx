@@ -1,0 +1,199 @@
+---
+title: "State Management: Global Store and Persistence Helpers"
+sidebarTitle: "State Management"
+description: "Fault Diagnosis uses a module-level global store in store.ts. This reference covers exported state variables, setter functions, and helper utilities for reading and writing analysis data."
+---
+
+Application state in Fault Diagnosis lives in `src/state/store.ts` as module-level exported `let` variables. There is no reactive framework — components import these variables directly and call the exported setter functions to update them. After a setter is called, the relevant UI function is re-invoked manually to reflect the new state. This architecture keeps the bundle small and avoids framework coupling while still providing a single source of truth for all analysis data.
+
+---
+
+## Global State Variables
+
+| Variable | Type | Initial value | Description |
+|---|---|---|---|
+| `rcaData` | `RCAData` | Empty captura, whys at level 1, empty ishikawa & acciones | Active wizard data for the in-progress analysis |
+| `savedAnalyses` | `AnalysisEntry[]` | `[]` | Array of all persisted analysis entries, loaded from the API or localStorage on startup |
+| `selectedAnalysisIndex` | `number` | `-1` | Zero-based index into `savedAnalyses` for the currently selected entry; `-1` means nothing is selected |
+| `savedRcaData` | `RCAData` | Same empty shape as `rcaData` | Mirror of the selected analysis's `data` field, used by the data table and review drawer |
+
+<Note>
+  `savedRcaData` is a legacy compatibility alias kept in sync with the currently
+  selected entry via `syncSavedRcaDataFromSelected()`. For new code, prefer
+  reading `savedAnalyses[selectedAnalysisIndex].data` directly.
+</Note>
+
+---
+
+## Setter Functions
+
+All setters perform a direct assignment on the module-level variable. They do not trigger any re-render — callers are responsible for updating the DOM after calling them.
+
+```typescript
+setRcaData(data: RCAData): void
+```
+Replaces `rcaData` entirely. Used during wizard initialization, data load, and reset.
+
+```typescript
+setSavedAnalyses(entries: AnalysisEntry[]): void
+```
+Replaces `savedAnalyses`. If the current `selectedAnalysisIndex` is now out of bounds, it is clamped to `entries.length - 1`.
+
+```typescript
+setSelectedAnalysisIndex(idx: number): void
+```
+Sets `selectedAnalysisIndex`. Pass `-1` to deselect.
+
+```typescript
+setSavedRcaData(data: RCAData): void
+```
+Replaces `savedRcaData` directly.
+
+```typescript
+syncSavedRcaDataFromSelected(): void
+```
+Convenience function that deep-clones `savedAnalyses[selectedAnalysisIndex].data` into `savedRcaData`. Call this after changing `selectedAnalysisIndex` to keep the data table in sync.
+
+---
+
+## Persistence Functions
+
+```typescript
+persistCurrentState(): void
+```
+Re-indexes all action card DOM elements, reads the current action values from the DOM, writes them back to `rcaData.acciones`, and then serialises `rcaData` to `localStorage` under the key `'rcaData'`. This function is the bridge between the DOM and the in-memory state — it should be called before any save or export operation.
+
+```typescript
+hasData(): boolean
+```
+Returns `true` if any field in `rcaData` has been filled — captura fields, any of the five why answers, any Ishikawa category, or at least one action item. Used to decide whether to show the "save" button.
+
+```typescript
+hasCapturaData(): boolean
+```
+Returns `true` if `rcaData.captura.problema` is non-empty. The `problema` field is the minimum required input to unlock the Ishikawa and 5 Whys steps in the wizard.
+
+---
+
+## 5 Whys Helpers
+
+The `WhyKey` type union (`'why1' | 'why2' | 'why3' | 'why4' | 'why5'`) is used to index `RCAWhys` by level number. Always use the helper functions below rather than constructing the key string manually, to benefit from TypeScript's type narrowing.
+
+```typescript
+getWhy(whys: RCAWhys, i: number): string
+```
+Returns the why text at level `i` (1–5), or an empty string if unset.
+
+```typescript
+setWhy(whys: RCAWhys, i: number, value: string): void
+```
+Sets the why text at level `i` (1–5) directly on the `whys` object.
+
+```typescript
+getLastWhyLevel(): number
+```
+Returns the highest level number (1–5) that has non-empty content in `rcaData.whys`. Returns `0` if all levels are empty.
+
+```typescript
+isWizardCompleted(): boolean
+```
+Returns `true` when `rcaData.whys.wizardLevel === 0`, indicating the user has explicitly finished the 5 Whys wizard.
+
+```typescript
+getWizardLevel(): number
+```
+Returns the active wizard level (1–5). Returns `0` if the wizard is completed. Equivalent to reading `rcaData.whys.wizardLevel` but safely handles the `undefined` case.
+
+```typescript
+getCurrentCauseSummary(): string
+```
+Returns the root cause text for the current analysis. If the wizard is completed, returns the deepest non-empty why. If the wizard is still in progress, scans downward from the current level to find the first non-empty why. Returns an empty string if no why has content.
+
+```typescript
+getWhyTexts(): string[]
+```
+Returns an array of all five why texts (`[why1, why2, why3, why4, why5]`) in order. Empty levels are returned as empty strings. Useful for export pipelines that need to iterate all levels.
+
+---
+
+## Date Helpers
+
+Dates are stored as ISO strings (`YYYY-MM-DD`) and rendered in `DD-MM-YYYY` format throughout the UI.
+
+```typescript
+formatDate(isoDate: string | string[] | undefined): string
+```
+Universal formatter. Handles a single string, a one-element array (single date), a two-element array (date range rendered as `"DD-MM-YYYY — DD-MM-YYYY"`), or a longer array (comma-joined short dates).
+
+```typescript
+formatSingleDate(isoDate: string): string
+```
+Converts a single `YYYY-MM-DD` string to `DD-MM-YYYY` format via `formatDateDDMMYYYY()` from `src/utils/text.ts`.
+
+```typescript
+formatDateRange(from: string, to: string): string
+```
+Renders two ISO date strings as `"DD-MM-YYYY — DD-MM-YYYY"`. Falls back gracefully if either end is empty.
+
+```typescript
+serializeDates(dates: string[] | undefined): string
+```
+Joins a date array into a comma-separated string suitable for storing in a single text input. Returns an empty string for `undefined` or empty arrays.
+
+```typescript
+parseDates(str: string): string[]
+```
+Splits a comma-separated date string back into a trimmed array of ISO date strings. Filters out blank entries.
+
+---
+
+## Action State Helpers
+
+Action items are rendered as DOM card elements. These helpers read from and write to those DOM nodes, keeping `rcaData.acciones` in sync.
+
+```typescript
+getAccionesFromDOM(tipo: string): Accion[]
+```
+Reads all action cards inside `#accionesCorrectivaS` or `#accionesPreventivas` (depending on `tipo`) and returns an array of `Accion` objects. DOM element IDs follow the pattern `accion-{tipo}-{index}-{field}`.
+
+```typescript
+reindexAcciones(tipo: string): void
+```
+After a card is deleted, re-numbers all remaining action card element IDs so they form a contiguous zero-based sequence. Called automatically by `persistCurrentState()`.
+
+```typescript
+removeActionFromState(tipo: string, index: number): void
+```
+Removes a single action from `rcaData.acciones` by `tipo` (`'correctivas'` or `'preventivas'`) and zero-based `index`. Operates purely on in-memory state — no DOM update is performed.
+
+---
+
+## Editing State
+
+The data table supports inline cell editing. A single module-level variable tracks which cell is currently being edited.
+
+```typescript
+getEditingKey(): string | null
+```
+Returns the key of the currently edited cell, or `null` if no cell is being edited.
+
+```typescript
+setEditingKey(val: string | null): void
+```
+Sets or clears the editing key. Pass `null` to cancel the active edit.
+
+Cell keys use dot-notation to address a specific field:
+
+| Section | Example key |
+|---|---|
+| Captura | `captura.maquina`, `captura.problema` |
+| Ishikawa | `ishikawa.metodo`, `ishikawa.medioAmbiente` |
+| 5 Whys | `whys.why1`, `whys.why3` |
+| Action plan | `plan.correctivas.0.descripcion`, `plan.preventivas.1.fecha` |
+
+<Tip>
+  The `buildSectionRows()` function uses `getEditingKey()` to decide whether to
+  render a cell as a read-only display or as an active inline `<input>`. After
+  saving or cancelling an edit, call `setEditingKey(null)` and re-render the
+  relevant section table.
+</Tip>

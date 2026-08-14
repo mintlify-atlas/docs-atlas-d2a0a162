@@ -1,0 +1,115 @@
+---
+title: "Data Table: View and Manage All Saved Analyses"
+sidebarTitle: "Data Table"
+description: "The Data Table view lists all saved RCA analyses with filtering, inline editing, per-section tabs, bulk PDF/Excel export, and row-level edit and delete operations."
+---
+
+The **Data Table** ("Todos los datos" view) presents all saved RCA analyses in a single tabular layout. Every committed analysis entry appears as a row you can filter by date or machine, edit inline, export individually, or bulk-export to PDF or Excel — all without leaving the current page.
+
+## Opening the Data Table
+
+Click the **Todos los datos** toggle button (`__toggleTableView`) in the application header to open the view. The wizard UI is hidden and replaced by the full data table. The stepper footer is also swapped out for a simplified table-specific navigation bar.
+
+To return to the wizard, click the **close** button at the top of the table view. The application restores the previously active wizard tab (or falls back to `captura` if no previous tab is recorded).
+
+```typescript
+// Exposed on window for button handlers
+window.__toggleTableView(); // opens or closes the Data Table
+window.__closeTableView();  // always closes and returns to wizard
+```
+
+## Section Tabs
+
+The table exposes four sub-tabs that mirror the four wizard workflow sections. Switching tabs re-renders the table body to show only the columns relevant to that section.
+
+| Tab | Key | Columns shown |
+|-----|-----|---------------|
+| Captura | `captura` | Máquina, Problema, Fecha, Tiempo Paro, Indicador, Síntomas, Responsable, Orden de Mantto, Requisición, Código de Producto |
+| Ishikawa | `ishikawa` | Máquina, Método, Materiales, Mano de obra, Medición, Medio Ambiente |
+| 5 Porqués | `5whys` | Por qué 1–5, Causa Raíz |
+| Plan | `plan` | Tipo, Descripción, Responsable, Fecha, Prioridad, Estado |
+
+Sub-tabs are **disabled** when no analyses have been saved. The `switchDataTab(section)` function resets pagination to page 1 whenever the active tab changes.
+
+The table is **paginated** — 10 rows per page. Controls at the bottom of the table show the current range (e.g. "Mostrando 1–10 de 34 registros") and numbered page buttons with previous/next arrows.
+
+## Filtering
+
+Two dropdown filters sit above the table and narrow down which analyses are displayed in real time.
+
+- **Mes-Año** — select a calendar month (e.g. "Enero 2025"). The filter reads the first date in `captura.fecha` and compares the `YYYY-MM` prefix.
+- **Máquina** — select a specific machine name. The comparison is trimmed but case-sensitive.
+
+Filters compose: selecting both a month **and** a machine shows only analyses matching both criteria. A small badge next to the filters displays the count of matching records out of the total (e.g. "8 de 34").
+
+The active filter label — a human-readable string such as `"Enero 2025 • Máquina: Prensa"` — is embedded in the title row of Excel exports generated from the filtered view.
+
+## Inline Editing
+
+Any cell in the Captura, Ishikawa, or 5 Porqués tabs (and action fields in the Plan tab) can be edited without opening the full wizard.
+
+<Steps>
+  <Step title="Enter edit mode">
+    Click the **pen icon** (`fa-pen`) that appears on hover inside any cell. This calls `startEdit(key)`, which stores the cell key (e.g. `"captura.maquina"`) in `_editingKey` and re-renders the table with an input field in place of the cell value.
+  </Step>
+  <Step title="Type the new value">
+    A text input replaces the cell display. The input is pre-filled with the current raw value (dates are serialized as `"YYYY-MM-DD, YYYY-MM-DD"`).
+  </Step>
+  <Step title="Save or cancel">
+    - Click the **checkmark** (`fa-check`) to call `saveEdit(key, ...)`. The new value is written to both `rcaData` and `savedRcaData`, persisted to localStorage, and auto-synced to the server via `updateEntryById`.
+    - Click the **× button** (`fa-times`) to call `cancelEdit()`, which clears `_editingKey` without modifying any data.
+  </Step>
+  <Step title="Reactive re-render">
+    After a successful save, the table re-renders immediately. If the edited key starts with `"whys."` or `"5whys."`, the 5 Whys wizard panel is also re-rendered. If it starts with `"ishikawa."`, the Ishikawa fishbone diagram is refreshed.
+  </Step>
+</Steps>
+
+## Row Actions
+
+Each row in the table has two icon columns: **Acciones** and **Exportar**.
+
+### Edit (load into wizard)
+
+The pen icon in the **Acciones** column calls `window.__editEntryById(entryId)`. This loads the full analysis back into the wizard form fields, allowing you to make changes using the complete multi-step interface and re-save.
+
+### Delete (row)
+
+The trash icon (`fa-trash-alt`) in the **Acciones** column calls `window.__deleteEntryById(entryId)`. A confirmation dialog appears before the entry is permanently removed from the server and from `savedAnalyses`.
+
+### Delete field
+
+`deleteField(key, ...)` clears a single cell value. The key uses dot notation: `"captura.maquina"`, `"ishikawa.metodo"`, `"plan.correctivas.0.descripcion"`. A confirmation dialog is shown before the field is cleared.
+
+### Delete section
+
+`deleteSection(section, ...)` resets **all fields** in one section (`captura`, `ishikawa`, `5whys`, or `plan`). The wizard DOM inputs are also cleared. A confirmation dialog is shown.
+
+### Delete plan row
+
+`deletePlanRow(tipo, index, ...)` removes one action from either `correctivas` or `preventivas` by array index. The Plan tab DOM is re-built after deletion.
+
+## Bulk Export
+
+Three export buttons appear at the top of the Data Table view.
+
+<CardGroup cols={3}>
+  <Card title="Filtered Excel" icon="file-excel">
+    Exports only the currently filtered rows via `exportFilteredTableExcel()` → `exportFilteredExcel(filtered, filterLabel)`. The filter label appears in the workbook title row.
+  </Card>
+  <Card title="Export All PDF" icon="file-pdf">
+    Exports **all** saved analyses to a single PDF document via `window.__exportFullPDF` → `exportAllPDF(savedAnalyses)`. Each analysis starts on a new page.
+  </Card>
+  <Card title="Export All Excel" icon="file-excel">
+    Exports **all** saved analyses to an `.xlsx` workbook via `window.__exportFullExcel` → `exportAllExcel(savedAnalyses)`. Analyses are grouped by machine on the Información sheet.
+  </Card>
+</CardGroup>
+
+Each row in the table also has individual **PDF** and **Excel** export buttons (`window.__exportSinglePDF` / `window.__exportSingleExcel`) that export the single selected analysis.
+
+## Clear All
+
+The **Limpiar todo** button calls `clearAllFromTable`, which deletes every saved analysis from the server (and localStorage mirror) by calling `deleteAnalysis()`. A confirmation dialog is shown before proceeding.
+
+<Warning>
+  Clearing all analyses is irreversible. The action deletes the server-side `analyses/analisis.json` file (or the Vercel Blob object in production) and removes the `savedAnalyses` key from localStorage. The current in-progress wizard data (`rcaData` / `rcaCurrentStep`) is **not** affected.
+</Warning>

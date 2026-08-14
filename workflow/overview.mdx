@@ -1,0 +1,70 @@
+---
+title: "4-Step RCA Workflow: From Symptom to Root Cause"
+sidebarTitle: "Workflow Overview"
+description: "Understand the four-step root cause analysis process in Fault Diagnosis — problem capture, Ishikawa diagram, 5 Whys, and action planning — and how steps unlock progressively."
+---
+
+Fault Diagnosis guides engineers through a structured, wizard-based root cause analysis (RCA) process. Each step builds on the one before it — the Ishikawa diagram needs a problem description to make sense, the 5 Whys builds on the causes identified in the fishbone, and the Action Plan addresses the root cause surfaced by the whys. Because of this dependency chain, steps are locked until the prior step provides sufficient data.
+
+## Step Progression
+
+Work through the four steps in sequence. Completing each step unlocks the next.
+
+<Steps>
+  <Step title="Problem Capture">
+    Record the machine or equipment identifier, the event date(s), downtime in minutes, a description of the problem, observed symptoms, the responsible engineer, and optional administrative fields such as maintenance order, requisition number, and product code. The problem description field is the only required field — it must be filled before the remaining steps become available.
+  </Step>
+  <Step title="Ishikawa Diagram">
+    Enter potential causes across all six 6M categories (Machine, Method, Materials, Man/Labor, Measurement, Environment). Once all six categories have content, you can generate a fishbone diagram rendered directly on an HTML canvas. The diagram is displayed in a full-screen modal and can be embedded in PDF and Excel exports.
+  </Step>
+  <Step title="5 Whys Analysis">
+    Work through up to five sequential levels of causal questioning. At each level you answer "Why did this occur?" and either advance to the next level or mark the current level as the root cause. The deepest answered level automatically becomes the root cause value shown in the sidebar summary and included in exports.
+  </Step>
+  <Step title="Action Plan">
+    Define corrective actions (addressing the immediate failure) and preventive actions (preventing recurrence). Each action has a description, assignee, due date, priority, and status. Clicking **Save Analysis** persists the complete RCA record to the server and resets the wizard for the next analysis.
+  </Step>
+</Steps>
+
+## Step Navigation
+
+A horizontal step indicator bar sits above the wizard content area. Each step is represented by a tab element with an ID following the pattern `tab-<step>`:
+
+| Tab ID | Step |
+|---|---|
+| `tab-captura` | Problem Capture |
+| `tab-ishikawa` | Ishikawa Diagram |
+| `tab-5whys` | 5 Whys Analysis |
+| `tab-plan` | Action Plan |
+
+Click any unlocked tab to jump directly to that step. You can also use the **Previous** and **Next** buttons in the step navigation bar at the bottom of each step panel. When you move forward from the Problem Capture step by clicking Next, the form fields are saved to state automatically. When a step is fully completed — for example, all six Ishikawa categories filled and saved, or the 5 Whys wizard marked as finished — that step's tab shows a green check mark (`step-success` state).
+
+## Step Locking
+
+The Ishikawa, 5 Whys, and Action Plan tabs are locked until the Problem Capture step contains at minimum a problem description. Locked tabs receive the `tab-locked` CSS class, and the browser cannot interact with them (`pointer-events: none`, `opacity: 0.4`). Filling the **Problem Description** field in the Problem Capture step immediately removes the lock from all three downstream tabs via `updateTabLockState()`.
+
+<Note>
+  Clearing the problem description field after unlocking the downstream steps will re-lock them. Any data already entered in those steps is preserved in memory, but the tabs become inaccessible until a description is re-entered.
+</Note>
+
+## Review Drawer
+
+At any point in the workflow you can open the **Review Drawer** — a side panel that renders a summary of all entered data across every step without navigating away from your current position. The drawer is organized into collapsible sections (Problem Capture, Ishikawa, 5 Whys, Action Plan) and shows only the sections that contain data. Open the drawer from the toolbar using the summary icon button.
+
+## Multiple Analyses
+
+Fault Diagnosis supports a continuous analysis loop. After clicking **Save Analysis** in the Action Plan step, the wizard resets completely — all four steps return to their empty state — so you can begin a new RCA immediately. Every saved analysis is appended to a persistent list visible in the **Data Table**. Open the Data Table at any time to review, edit, or export previously saved analyses.
+
+<CardGroup cols={2}>
+  <Card title="Problem Capture" icon="clipboard" href="/workflow/problem-capture">
+    Record machine failures, downtime, symptoms, and the responsible engineer.
+  </Card>
+  <Card title="Ishikawa Diagram" icon="project-diagram" href="/workflow/ishikawa-diagram">
+    Visualize potential causes across six 6M categories on a fishbone diagram.
+  </Card>
+  <Card title="5 Whys Analysis" icon="question-circle" href="/workflow/5-whys">
+    Trace causes level by level until the root cause is identified.
+  </Card>
+  <Card title="Action Plan" icon="tasks" href="/workflow/action-plan">
+    Define corrective and preventive actions, then save the full RCA record.
+  </Card>
+</CardGroup>

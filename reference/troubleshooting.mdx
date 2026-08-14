@@ -1,0 +1,220 @@
+---
+title: "Troubleshooting Common Fault Diagnosis Issues"
+sidebarTitle: "Troubleshooting"
+description: "Solutions to common issues with Fault Diagnosis: data not persisting, Ishikawa diagram not rendering, PDF/Excel export errors, and Vercel deployment problems."
+---
+
+This page covers the most common issues encountered when running and deploying Fault Diagnosis, with step-by-step solutions. Issues are grouped by area: data and storage, the Ishikawa diagram, export (PDF and Excel), local development, and browser compatibility.
+
+---
+
+## Data & Storage
+
+<Accordion title="Analysis data is lost after page reload">
+  Fault Diagnosis persists the active wizard state to `localStorage` under the key `rcaData` via `persistCurrentState()`, and the full list of saved analyses under `savedAnalyses`. If data disappears on reload, work through the following steps:
+
+  1. Open **DevTools → Application → Storage → Local Storage** and check that `rcaData` and `savedAnalyses` are present and contain valid JSON.
+  2. In the DevTools **Console**, run:
+     ```javascript
+     localStorage.getItem('rcaData')
+     localStorage.getItem('savedAnalyses')
+     ```
+     A `null` result means the data was never written or was cleared.
+  3. Verify that `localStorage` is not disabled. Some browsers block it in private/incognito mode or when third-party cookies are fully blocked. Run:
+     ```javascript
+     localStorage.setItem('test', '1')
+     localStorage.getItem('test') // should return '1'
+     ```
+  4. In development (`vite dev`), check that `analyses/analisis.json` exists in the project root. The Vite middleware writes to this file on every save. If the file is missing, the API returned an error — check the terminal for stack traces.
+  5. In production, verify that `BLOB_READ_WRITE_TOKEN` is set in Vercel environment variables (see below). Without it, the API returns `{ blobUnavailable: true }` and the client silently falls back to `localStorage` only.
+</Accordion>
+
+<Accordion title="Saved analyses don't appear after deploying to Vercel">
+  Server-side persistence on Vercel requires a Blob store to be connected to your project. When the token is absent or invalid, the API returns `{ "blobUnavailable": true }` with HTTP 200, which causes the client to fall back to `localStorage`. Since `localStorage` is browser-local, analyses saved on one device or tab are not visible elsewhere.
+
+  To fix this:
+
+  <Steps>
+    <Step title="Create a Vercel Blob store">
+      In the Vercel dashboard, navigate to **Storage → Create → Blob** and connect the store to your project.
+    </Step>
+    <Step title="Add the environment variable">
+      Copy the `BLOB_READ_WRITE_TOKEN` from the store's settings page and add it to **Project Settings → Environment Variables** for the Production environment.
+    </Step>
+    <Step title="Redeploy">
+      Trigger a new deployment. After the redeploy, call `GET /api/check-analysis` in the browser to confirm the API responds with `{ "exists": ..., "count": ... }` instead of `{ "blobUnavailable": true }`.
+    </Step>
+  </Steps>
+
+  <Warning>
+    Analyses saved while `blobUnavailable` was `true` are stored only in the
+    browser's `localStorage`. They will not be automatically migrated to Blob
+    storage when the token is added.
+  </Warning>
+</Accordion>
+
+---
+
+## Ishikawa Diagram
+
+<Accordion title="Ishikawa diagram does not render">
+  The fishbone canvas renderer queries specific DOM element IDs to retrieve category content. If any of these IDs are missing or renamed, the diagram will be blank or incomplete.
+
+  Verify that all six category textareas are present in the DOM with exactly these IDs:
+
+  | Category | Required DOM ID |
+  |---|---|
+  | Máquina | `ishikawa-maquina` |
+  | Método | `ishikawa-metodo` |
+  | Materiales | `ishikawa-materiales` |
+  | Mano de obra | `ishikawa-manoObra` |
+  | Medición | `ishikawa-medicion` |
+  | Medio ambiente | `ishikawa-medioAmbiente` |
+
+  Additional checks:
+
+  - At least one category must have non-empty text before the renderer generates a diagram.
+  - In the DevTools **Console**, look for `getContext('2d')` errors. Canvas context creation can fail in headless or sandboxed browser environments (e.g. some CI screenshot tools, restricted iframes).
+  - Confirm that `HTMLCanvasElement` is available: `typeof document.createElement('canvas').getContext` should return `'function'`.
+</Accordion>
+
+<Accordion title="Diagram shows old data after editing categories">
+  The Ishikawa renderer caches the last generated image in `_cachedImgData`. Editing any category textarea invalidates this cache by setting `_cachedImgData = null`, but only if the change event listener is properly attached to the textarea element.
+
+  If the diagram still shows stale content:
+
+  1. Click the **"Generate Diagram"** button to force a full re-render from the current textarea values.
+  2. If the button is missing, verify that the Ishikawa step component has been fully mounted (navigate away and back to the step to trigger a fresh mount cycle).
+</Accordion>
+
+---
+
+## Export
+
+<Accordion title="PDF export fails or produces a blank document">
+  The PDF exporter depends on two static assets that must be accessible from the deployed origin:
+
+  | Asset | Expected path | Effect if missing |
+  |---|---|---|
+  | Roboto Bold font | `/Roboto-Bold.ttf` | Font fails to load; export throws or falls back to a default font |
+  | Application logo | `/logo.png` | Silently skipped; export continues without a logo |
+
+  Confirm that `public/Roboto-Bold.ttf` is committed to the repository and included in the Vite build output (`dist/`). Run:
+
+  ```bash
+  ls public/Roboto-Bold.ttf
+  ls dist/Roboto-Bold.ttf   # after vite build
+  ```
+
+  Additional causes:
+
+  - **Timeout on large exports.** Generating blob URLs for many analyses with complex diagrams can exceed browser memory limits. Try exporting a subset of analyses rather than the full list at once.
+  - **CORS on font fetch.** If `Roboto-Bold.ttf` is served from a CDN with restrictive CORS headers, the `jsPDF` font loader will silently fail. Serve the font from the same origin.
+</Accordion>
+
+<Accordion title="Excel export is missing the Pareto chart">
+  The Pareto chart embedded in the Excel file requires:
+
+  1. **At least one saved analysis with a recorded root cause.** Root causes are captured when the user clicks **Export PDF** or **Export Excel** — the export pipeline calls `recordRootCauseForPareto()` at that point. If no export has been performed since the analyses were saved, no root causes exist and the Pareto sheet will be empty.
+
+  2. **Canvas support in the browser.** The chart is drawn on an `HTMLCanvasElement` and then embedded as a PNG. Verify that `document.createElement('canvas').getContext('2d')` returns a non-null `CanvasRenderingContext2D`.
+
+  To trigger root cause recording without a full export:
+
+  - Open an analysis in the data table.
+  - Perform an Export PDF or Export Excel operation at least once per analysis you want included in the Pareto chart.
+</Accordion>
+
+---
+
+## Development
+
+<Accordion title="Vite API middleware returns 404 for /api/* routes">
+  The `analysisStoragePlugin` middleware is registered only for the Vite dev server (`vite dev`). It is **not** bundled into the production `dist/` output — attempting to call `/api/*` against a statically served `dist/` directory will return 404.
+
+  Resolution paths:
+
+  - **Local development:** Ensure you are running `vite dev` (not serving the `dist/` folder with a static file server). The dev server registers the middleware in `configureServer`.
+  - **Production:** Deploy to Vercel so that the `api/` directory's serverless functions handle these routes. The `vercel.json` file configures rewrite rules that proxy `/api/*` to the corresponding serverless function in `api/`.
+  - **Preview build locally:** Use `vercel dev` (Vercel CLI) instead of `vite preview` — `vite preview` does not run serverless functions.
+
+  <Note>
+    Running `vite preview` after `vite build` serves the static `dist/` output
+    without the API middleware. API calls will 404. This is expected behavior.
+  </Note>
+</Accordion>
+
+<Accordion title="TypeScript build errors after modifying store.ts">
+  The most common source of type errors when editing `store.ts` is direct index access into `RCAWhys` using a dynamic level number:
+
+  ```typescript
+  // ❌ TypeScript error: Element implicitly has an 'any' type
+  const val = whys[`why${i}`];
+
+  // ✅ Use the provided helper instead
+  const val = getWhy(whys, i);
+  ```
+
+  The `WhyKey` type union (`'why1' | 'why2' | 'why3' | 'why4' | 'why5'`) is used internally by `getWhy` and `setWhy` to safely cast the dynamic key. Use these helpers anywhere you need to iterate or access why levels by number.
+
+  To check for all type errors without triggering a full build:
+
+  ```bash
+  tsc --noEmit
+  ```
+
+  Run this before committing any changes to `store.ts` to catch interface mismatches early.
+</Accordion>
+
+---
+
+## Browser Compatibility
+
+<Accordion title="Date picker does not open on mobile">
+  The custom date picker component calls `input.showPicker()` to programmatically open the native date picker. This method is not supported on older iOS (Safari < 16) and some older Android browsers.
+
+  Behavior on unsupported browsers:
+
+  - `showPicker()` throws a `DOMException`. The error is caught silently and the input is focused instead.
+  - Tapping the date field directly will display the native date input on iOS, which works correctly on all versions.
+
+  If users on older iOS report that dates cannot be selected at all, advise them to tap directly on the date input field rather than on the surrounding card area.
+</Accordion>
+
+---
+
+## Logging
+
+Fault Diagnosis includes a built-in structured logger in `src/utils/logger.ts`. All application events, warnings, and errors are written to an in-memory ring buffer (maximum 200 entries) that is also persisted to `localStorage` under the key `'appLogs'`.
+
+```typescript
+logInfo(context: string, message: string, data?: unknown): void
+logWarn(context: string, message: string, data?: unknown): void
+logError(context: string, message: string, data?: unknown): void
+```
+
+- **`context`** — the module or feature name (e.g. `'saveAnalysis'`, `'ishikawaRenderer'`).
+- **`message`** — a human-readable description of the event.
+- **`data`** — optional structured payload (error object, response body, etc.).
+
+`getLogs()` returns a snapshot of all buffered entries as `LogEntry[]`. `clearLogs()` empties the buffer and removes `'appLogs'` from `localStorage`.
+
+The **Log Viewer** panel — accessible from the application's UI — displays the most recent entries in reverse chronological order with color-coded level badges.
+
+Unhandled errors and promise rejections are automatically captured:
+
+```typescript
+window.addEventListener('unhandledrejection', (event) => {
+  logError('unhandledRejection', event.reason?.message ?? String(event.reason), event.reason);
+});
+
+window.addEventListener('error', (event) => {
+  logError('uncaughtError', event.message, { filename: event.filename, lineno: event.lineno });
+});
+```
+
+<Tip>
+  When reporting a bug, open the Log Viewer and copy the last 20–30 entries.
+  The `context` field identifies which module threw the error, and the `data`
+  field usually contains the original `Error` object with a stack trace.
+</Tip>

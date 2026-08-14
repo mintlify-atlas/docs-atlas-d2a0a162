@@ -1,0 +1,89 @@
+{
+  "projectType": "saas",
+  "projectName": "Fault Diagnosis",
+  "projectDescription": "A web-based root cause analysis (RCA) tool that guides engineers through a four-step diagnostic workflow — problem capture, Ishikawa diagram, 5 Whys analysis, and corrective/preventive action planning — with PDF and Excel export.",
+  "theme": "luma",
+  "primaryColor": "#2563EB",
+  "lightColor": "#EFF6FF",
+  "darkColor": "#1E3A5F",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "deployment"
+            ]
+          },
+          {
+            "group": "Core Workflow",
+            "pages": [
+              "workflow/overview",
+              "workflow/problem-capture",
+              "workflow/ishikawa-diagram",
+              "workflow/5-whys",
+              "workflow/action-plan"
+            ]
+          },
+          {
+            "group": "Features",
+            "pages": [
+              "features/data-table",
+              "features/pareto-chart",
+              "features/export-pdf",
+              "features/export-excel",
+              "features/persistence"
+            ]
+          },
+          {
+            "group": "Configuration & Reference",
+            "pages": [
+              "reference/api-endpoints",
+              "reference/data-model",
+              "reference/state-management",
+              "reference/troubleshooting"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Guided 4-step RCA wizard (Problem Capture → Ishikawa → 5 Whys → Action Plan)",
+    "Canvas-rendered Ishikawa (fishbone) diagram with 6 M categories",
+    "5 Whys wizard with hierarchical cause chain and timeline",
+    "Corrective and preventive action plan with priority and status tracking",
+    "Pareto chart built from accumulated root cause history per machine",
+    "Professional PDF export via pdfmake with embedded diagrams and navy/blue branding",
+    "Excel (.xlsx) export via ExcelJS with embedded Ishikawa and Pareto images",
+    "Data table with inline editing, filtering by month/year and machine, and bulk export",
+    "Auto-save to localStorage with server-side JSON persistence via Vite middleware",
+    "Vercel Blob storage support for production deployments",
+    "Dark/light theme auto-detection via prefers-color-scheme",
+    "Multi-analysis management: create, edit, delete individual or all analyses"
+  ],
+  "publicApiSurface": [
+    "GET /api/load-analysis — returns { analyses: AnalysisEntry[] }",
+    "POST /api/save-analysis — saves { analyses: AnalysisEntry[] } to analyses/analisis.json",
+    "GET /api/check-analysis — returns { exists: boolean, count: number }",
+    "DELETE /api/delete-analysis — deletes analyses/analisis.json",
+    "PUT /api/update-analysis — overwrites analyses/analisis.json",
+    "RCAData interface: { captura: RCACaptura, whys: RCAWhys, ishikawa: RCAIshikawa, acciones: RCAAcciones }",
+    "AnalysisEntry interface: { id: string, savedAt: string, data: RCAData }",
+    "saveAnalysisFile(data: RCAData): Promise<void>",
+    "loadAnalysis(): Promise<AnalysisEntry[]>",
+    "checkAnalysisFile(): Promise<{ exists: boolean, count: number }>",
+    "deleteAnalysis(): Promise<void>",
+    "updateEntryById(id: string, data: RCAData): Promise<void>",
+    "exportPDF / handlePDFExport(updateIshikawaForMachine)",
+    "exportExcel(updateIshikawaForMachine)",
+    "exportAllPDF(analyses: AnalysisEntry[])",
+    "exportAllExcel(analyses: AnalysisEntry[])",
+    "buildParetoItems(analyses, machine?): ParetoItem[]",
+    "recordRootCauseForPareto(getCurrentCauseSummary): void"
+  ]
+}

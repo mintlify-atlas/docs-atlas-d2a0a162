@@ -1,0 +1,114 @@
+---
+title: "Pareto Chart: Identify High-Frequency Root Causes"
+sidebarTitle: "Pareto Chart"
+description: "The Pareto chart visualizes root cause frequencies per machine from accumulated analysis history, rendered on an HTML canvas with an 80% reference line."
+---
+
+The **Pareto principle** states that roughly 80% of problems originate from 20% of causes. Fault Diagnosis builds an accumulated Pareto chart from your saved RCA analyses so you can see at a glance which root causes are recurring most frequently across a machine's history — helping teams prioritize the highest-impact improvement efforts first.
+
+## How Root Causes Are Accumulated
+
+Root cause data is collected from two complementary sources and combined at render time.
+
+### Recording history on export
+
+`recordRootCauseForPareto(getCurrentCauseSummary)` is called automatically whenever you export the current analysis to PDF or Excel from the wizard. It reads the active machine from the DOM (`#maquina`) and resolves the root cause text by calling the provided `getCurrentCauseSummary` function.
+
+```typescript
+export function recordRootCauseForPareto(
+  getCurrentCauseSummary: () => string
+): void
+```
+
+Root causes are normalized via `normalizeText()` before storage. Normalization groups near-duplicates (e.g. differing only in case or accents) so they increment the same counter rather than creating separate entries.
+
+The accumulated history is persisted in `localStorage` under the key `paretoHistory` as a nested record:
+
+```typescript
+// localStorage key: 'paretoHistory'
+type ParetoHistory = Record<string, Record<string, number>>;
+// outer key = machine name, inner key = root cause text, value = count
+```
+
+### Building chart data from saved analyses
+
+`buildParetoItems(analyses, machine?)` is the primary data source used when rendering charts in PDF and Excel exports. It is **data-driven** — it works directly from the `AnalysisEntry[]` array, not from the `paretoHistory` localStorage store, so it always reflects the current saved analyses list.
+
+```typescript
+export function buildParetoItems(
+  analyses: Array<{ data: RCAData }>,
+  machine?: string
+): { causa: string; frecuencia: number }[]
+```
+
+For each analysis, the function extracts the root cause using `getRootCauseFromData(data.whys)` — the same logic as the Data Table's Causa Raíz column: the deepest `why1`–`why5` field that has content. Near-duplicate causes are merged via `normalizeText()`. Results are sorted descending by frequency before being returned.
+
+## Chart Elements
+
+The chart is rendered on an HTML `<canvas>` element (700 × 420 px) by `createSimplifiedPareto(paretoItems?)`. The resulting PNG is embedded in PDF and Excel exports.
+
+<CardGroup cols={2}>
+  <Card title="Frequency bars" icon="chart-bar">
+    One bar per unique root cause, sorted from most to least frequent. Bar colors fade from a dark navy to a lighter blue using a per-item gradient formula.
+  </Card>
+  <Card title="Cumulative percentage line" icon="chart-line">
+    A red polyline connects the cumulative percentage point at the top of each bar. Each node is a filled red dot with a white center circle.
+  </Card>
+  <Card title="80% reference line" icon="minus">
+    A yellow dashed horizontal line at the 80% mark on the right-hand (percentage) axis. Label "80%" appears to the right of the line.
+  </Card>
+  <Card title="Axis labels" icon="ruler">
+    Left Y-axis: frequency count (0 → max). Right Y-axis: cumulative percentage (0% → 100%). X-axis: cause label text, wrapped to two lines if it exceeds the bar width.
+  </Card>
+</CardGroup>
+
+A chart title ("Análisis de Pareto") and a subtitle showing total cause count and occurrence count are rendered at the top of the canvas. If no Pareto data is available, a blank 500 × 300 canvas with the message "No hay datos de Pareto disponibles" is returned instead.
+
+## Machine Filtering
+
+The Pareto chart is always rendered **per machine**. When exporting a single analysis (current wizard), the chart is built for that analysis's machine only. When exporting all analyses (`exportAllExcel`), the Pareto sheet includes a separate chart section for every machine present in the exported set — each prefixed with a blue "Máquina: \{name\}" section header row.
+
+## Chart Dimensions
+
+| Property | Value |
+|----------|-------|
+| Canvas width | 700 px |
+| Canvas height | 420 px |
+| Padding (top / right / bottom / left) | 60 / 48 / 90 / 52 px |
+| Display width in Excel embed | 620 px |
+| Output format | PNG via `canvas.toDataURL('image/png')` |
+
+## API
+
+```typescript
+/**
+ * Builds chart-ready Pareto items from saved AnalysisEntry records.
+ * Optionally filters to a single machine.
+ * Returns items sorted descending by frequency.
+ */
+export function buildParetoItems(
+  analyses: Array<{ data: RCAData }>,
+  machine?: string
+): { causa: string; frecuencia: number }[]
+
+/**
+ * Records the current wizard root cause into the machine's
+ * accumulated paretoHistory in localStorage.
+ * Called automatically on PDF and Excel export from the wizard.
+ */
+export function recordRootCauseForPareto(
+  getCurrentCauseSummary: () => string
+): void
+
+/**
+ * Renders a Pareto bar+line chart for the given items and returns
+ * the canvas image data plus its dimensions.
+ */
+export function createSimplifiedPareto(
+  paretoItems?: ParetoItem[]
+): { imgData: string; width: number; height: number } | null
+```
+
+<Note>
+  Clicking **Export PDF** or **Export Excel** from the wizard automatically calls `recordRootCauseForPareto` before generating the file. This means the `paretoHistory` in localStorage grows organically with each export — you do not need to manually trigger any history recording step. The chart data used in the exported files is always computed fresh from `buildParetoItems` against the current `savedAnalyses` list.
+</Note>

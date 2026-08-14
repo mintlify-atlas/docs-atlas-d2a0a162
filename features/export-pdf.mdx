@@ -1,0 +1,135 @@
+---
+title: "Export to PDF: Professional RCA Reports with Diagrams"
+sidebarTitle: "PDF Export"
+description: "Fault Diagnosis generates branded PDF reports via pdfmake. Reports include the problem summary, Ishikawa diagram image, 5 Whys chain, and action plan table."
+---
+
+PDF export produces **print-ready, branded reports** with a full-bleed navy header bar, company logo, an embedded fishbone (Ishikawa) diagram rendered as a PNG image, and a complete action plan table. Reports are generated entirely in the browser via [pdfmake](https://pdfmake.github.io/docs/) — no server round-trip is required.
+
+## Export Modes
+
+<Tabs>
+  <Tab title="Current Analysis">
+    ### Exporting the active wizard analysis
+
+    `handlePDFExport` is the entry point called by the wizard's export button. It delegates to the internal `exportPDF` async function.
+
+    ```typescript
+    export function handlePDFExport(
+      updateIshikawaForMachine: (machine: string, data: any, problem: string) => void
+    ): void
+    ```
+
+    Before generating the document, `exportPDF`:
+
+    1. Calls `recordRootCauseForPareto(getCurrentCauseSummary)` to update Pareto history.
+    2. Calls `updateIshikawaForMachine` to ensure the Ishikawa history entry for the current machine is up to date.
+    3. Loads the logo PNG and the Roboto Bold font asynchronously.
+
+    **Sections in order:**
+    1. Información del Problema
+    2. Análisis de 5 Porqués
+    3. Diagrama de Ishikawa
+    4. Plan de Acción
+    5. Historial de Diagramas Ishikawa
+  </Tab>
+  <Tab title="All Analyses">
+    ### Exporting all saved analyses
+
+    `exportAllPDF(savedAnalyses)` exports every entry in `savedAnalyses`, placing each on its own page via a `pageBreak: 'before'` node.
+
+    ```typescript
+    export async function exportAllPDF(
+      analyses: Array<{ id: string; savedAt: string; data: RCAData }>,
+      useGeneralName?: boolean
+    ): Promise<void>
+    ```
+
+    The subtitle for each analysis page includes the analysis number, machine name, event date(s), and the date the entry was saved.
+
+    **Sections per analysis (in order):**
+    1. Información del Problema
+    2. Diagrama de Ishikawa
+    3. Análisis de 5 Porqués
+    4. Plan de Acción
+
+    The Ishikawa History section is **not** included in bulk exports — it only appears in single wizard exports.
+
+    This function is also used by the Data Table's per-row PDF button (`window.__exportSinglePDF`), which passes a single-element array and sets `useGeneralName = false` to use the individual file-naming pattern.
+  </Tab>
+</Tabs>
+
+## Report Structure
+
+| Section | Contents |
+|---------|----------|
+| **Información del Problema** | Máquina / Equipo, Fecha(s) (full Spanish format), Tiempo de paro (humanised), Indicador(es) afectados, Responsable, Orden de Mantto, Requisición, Código de producto, Problema, Síntomas (bulleted list with square markers) |
+| **Diagrama de Ishikawa** | Canvas-rendered fishbone diagram embedded as a PNG image (width 470 pt, height proportional). Shows "No se registraron datos" if the Ishikawa section is empty. |
+| **Análisis de 5 Porqués** | Each level labeled "Por qué #N" followed by its text. The final entry is labeled "Causa raíz" and uses `getCurrentCauseSummary()` if no explicit `causaRaiz` field is present. |
+| **Plan de Acción** | Two tables: **Acciones Correctivas** and **Acciones Preventivas**. Columns: #, Descripción, Responsable, Fecha, Prioridad, Estado. Alternating gray row fill. |
+| **Historial de Diagramas Ishikawa** | *(Current analysis export only)* One embedded Ishikawa image per machine in the stored history. |
+
+Section titles use a blue (`#2563eb`) left-accent strip on a light gray background with navy bold text.
+
+## File Naming
+
+`buildIndividualFilename` produces the file name for single-analysis exports:
+
+```typescript
+export function buildIndividualFilename(
+  machine?: string,
+  fechas?: string[],
+  ext?: string
+): string
+// Example output: Diagnóstico_Prensa_12-01-2025.pdf
+```
+
+Bulk exports use `buildGeneralFilename`, which produces a name in the form `Diagnóstico_General_12-01-2025_a_15-01-2025.pdf` when the analyses span multiple dates. Invalid characters are stripped via `sanitize()`.
+
+## Design
+
+| Element | Value |
+|---------|-------|
+| Page size | A4 |
+| Margins `[left, top, right, bottom]` | `[22, 92, 22, 36]` pt |
+| Header bar colour | `#0f172a` (navy dark) |
+| Section accent strip colour | `#2563eb` (blue) |
+| Body font | Roboto, 9 pt |
+| Bold font | Roboto-Bold 700, loaded from `/Roboto-Bold.ttf` |
+| Header title | 17 pt, white, `#0f172a` bar |
+| Footer bar | Full-bleed `#0f172a` bar, 8.5 pt soft-gray centred text |
+| Logo | Loaded from `/logo.png`, 64 × 44 pt max fit |
+
+The bold font is loaded once and cached (`_boldFontLoaded` flag). If the font file is unreachable, pdfmake falls back to its bundled Roboto-Medium (500 weight) silently.
+
+## Date Formatting
+
+All dates in PDF reports are displayed in full modern Spanish format using `formatFechaLarga`:
+
+```typescript
+export function formatFechaLarga(iso: string, includeYear: boolean): string
+// formatFechaLarga('2025-01-12', true)  → "domingo 12 de enero de 2025"
+// formatFechaLarga('2025-01-12', false) → "domingo 12 de enero"
+```
+
+When an analysis spans multiple dates, `formatFechas` joins them intelligently:
+
+```typescript
+export function formatFechas(fechas: string[] | string | undefined): string
+// Same year:  "lunes 23 de agosto - jueves 26 de agosto de 2025"
+// Diff years: "lunes 29 de diciembre de 2025 - jueves 2 de enero de 2026"
+```
+
+Downtime (`tiempoParo`) is stored as raw minutes and formatted to natural language by `formatTiempoParo`:
+
+```typescript
+export function formatTiempoParo(minutes: string): string
+// "45"  → "45 minutos"
+// "60"  → "1 hora"
+// "98"  → "1 hora y 38 minutos"
+// "125" → "2 horas y 5 minutos"
+```
+
+<Tip>
+  Save the analysis before exporting to PDF. The Ishikawa diagram embedded in the report is rendered from the live `rcaData` state at export time. If you have made changes to the Ishikawa categories without saving, the diagram in the PDF will reflect those unsaved changes, but the saved record on the server may differ.
+</Tip>

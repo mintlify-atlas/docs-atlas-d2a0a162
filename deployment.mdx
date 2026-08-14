@@ -1,0 +1,136 @@
+---
+title: "Deploy Fault Diagnosis to Vercel"
+sidebarTitle: "Deployment"
+description: "Build and deploy Fault Diagnosis to Vercel with Blob storage for persistent analysis data. Covers environment variables, build settings, and the API serverless functions."
+---
+
+Fault Diagnosis is designed to deploy to Vercel out of the box. The `api/` directory contains four TypeScript handler files that Vercel automatically detects and deploys as serverless functions, replacing the Vite development middleware that runs locally. Analysis data is stored persistently in **Vercel Blob**, a managed object-storage service, so records survive across browsers, devices, and deployments.
+
+## Build for Production
+
+Before deploying, verify the production build succeeds locally:
+
+```bash
+npm run build
+```
+
+The build script runs two steps in sequence:
+
+1. **`tsc`** — the TypeScript compiler checks all source files for type errors and emits declarations.
+2. **`vite build`** — Vite bundles the application into the `dist/` directory with source maps enabled.
+
+To keep initial load times fast, Vite splits the bundle into separate lazy-loaded chunks:
+
+| Chunk | Libraries |
+|---|---|
+| `pdf` | jspdf |
+| `excel` | exceljs |
+| `html2canvas` | html2canvas |
+| `purify` | dompurify |
+
+These chunks are only downloaded when the user triggers a PDF or Excel export, so the main application bundle stays small.
+
+## Deploy to Vercel
+
+<Steps>
+  <Step title="Push the repository to GitHub">
+    Make sure your local repository is pushed to a GitHub account or organisation that Vercel can access:
+
+    ```bash
+    git push origin main
+    ```
+  </Step>
+
+  <Step title="Import the project in the Vercel dashboard">
+    1. Go to [vercel.com/new](https://vercel.com/new) and click **Add New → Project**.
+    2. Select the `fault_diagnosis` repository from the list.
+    3. Under **Framework Preset**, choose **Vite**.
+    4. Leave the build command (`npm run build`) and output directory (`dist`) at their defaults — Vercel infers these from the Vite preset.
+  </Step>
+
+  <Step title="Set the BLOB_READ_WRITE_TOKEN environment variable">
+    Fault Diagnosis requires a Vercel Blob store to persist analysis data in production.
+
+    1. In the Vercel dashboard, navigate to **Storage → Create Database → Blob**.
+    2. Once the store is created, copy the `BLOB_READ_WRITE_TOKEN` value from the store's **Tokens** tab.
+    3. Back in your project settings, go to **Settings → Environment Variables** and add:
+
+    | Variable | Value |
+    |---|---|
+    | `BLOB_READ_WRITE_TOKEN` | Paste the token from your Blob store |
+
+    Make sure the variable is enabled for the **Production** environment (and optionally Preview).
+  </Step>
+
+  <Step title="Deploy">
+    Click **Deploy**. Vercel will:
+
+    - Install dependencies via `npm install`
+    - Run `npm run build` to compile and bundle the app
+    - Serve `dist/` as the static frontend
+    - Deploy each file in `api/` as a Node.js serverless function
+    - Apply the URL rewrites defined in `vercel.json` so that all non-API routes resolve to `index.html` for client-side routing
+
+    ```json
+    {
+      "rewrites": [
+        { "source": "/((?!api/).*)", "destination": "/index.html" }
+      ]
+    }
+    ```
+  </Step>
+</Steps>
+
+## Vercel Blob Storage
+
+In production, all analysis data is stored in **Vercel Blob** rather than the local `analyses/analisis.json` file used during development. The four serverless functions in `api/` implement the same interface as the Vite middleware, so the frontend code requires no changes between environments.
+
+| Function | HTTP method | Path | Description |
+|---|---|---|---|
+| `api/save-analysis.ts` | `POST` | `/api/save-analysis` | Writes `{ analyses: [...] }` to the private blob `analysis.json` |
+| `api/load-analysis.ts` | `GET` | `/api/load-analysis` | Reads and returns `{ analyses: [...] }` from the blob |
+| `api/check-analysis.ts` | `GET` | `/api/check-analysis` | Returns `{ exists, count }` without loading the full payload |
+| `api/delete-analysis.ts` | `DELETE` | `/api/delete-analysis` | Deletes the blob entirely |
+
+All four functions check for `BLOB_READ_WRITE_TOKEN` at runtime. If the token is absent, they respond with `{ blobUnavailable: true }` and the frontend falls back to localStorage transparently.
+
+To avoid stale CDN responses after a write, `load-analysis` and `check-analysis` append `?cache=0` to the blob's download URL and pass the token in an `Authorization` header, ensuring the latest data is always returned.
+
+## Environment Variables
+
+| Variable | Required | Description |
+|---|---|---|
+| `BLOB_READ_WRITE_TOKEN` | Yes (production) | Vercel Blob token that grants read and write access to the private blob store where analysis data is persisted |
+
+## Local vs Production Storage
+
+<Tabs>
+  <Tab title="Local (Development)">
+    The Vite dev server loads the `analysisStoragePlugin` defined in `vite.config.ts`. This plugin registers Express-style middleware that intercepts all `/api/*` requests and routes them to local file operations on `analyses/analisis.json`.
+
+    - **Storage location:** `analyses/analisis.json` on the developer's machine
+    - **Transport:** In-process Vite middleware (no network hop)
+    - **Token required:** None
+    - **Persistence scope:** Local filesystem — data survives restarts but is not shared between machines
+
+    ```
+    Browser → Vite dev server middleware → analyses/analisis.json
+    ```
+  </Tab>
+  <Tab title="Production (Vercel)">
+    Each `api/*.ts` file becomes an independent Node.js serverless function. Requests to `/api/*` are routed to the appropriate function by Vercel's edge network before the `vercel.json` rewrite rule ever applies.
+
+    - **Storage location:** Vercel Blob (`analysis.json`)
+    - **Transport:** HTTPS to `@vercel/blob` SDK, bypassing CDN cache with `cache=0`
+    - **Token required:** `BLOB_READ_WRITE_TOKEN`
+    - **Persistence scope:** Cloud — data is shared across all browsers, devices, and deployments
+
+    ```
+    Browser → Vercel Edge → Serverless function → Vercel Blob
+    ```
+  </Tab>
+</Tabs>
+
+<Warning>
+  Without `BLOB_READ_WRITE_TOKEN` set in the production environment, all four API functions will return `{ blobUnavailable: true }`. The application will fall back to the browser's `localStorage`, meaning analyses are stored only in the current browser. Data will **not** persist across different browsers, devices, or private/incognito sessions, and will be lost if the user clears their browser storage.
+</Warning>

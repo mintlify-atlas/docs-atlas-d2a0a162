@@ -1,0 +1,91 @@
+---
+title: "Ishikawa Diagram: Visualize Causes Across 6M Categories"
+sidebarTitle: "Ishikawa Diagram"
+description: "Build a fishbone diagram by entering potential causes in the six 6M categories. Fault Diagnosis renders the diagram on an HTML canvas and embeds it in PDF and Excel exports."
+---
+
+The Ishikawa diagram — also called a fishbone or cause-and-effect diagram — is a structured visual tool for mapping all the potential contributing factors of a problem back to their source. In Fault Diagnosis, the diagram is generated entirely in the browser by the `createIshikawaImage` renderer, which draws the fishbone onto an HTML `<canvas>` element from the text you enter in six category fields. The resulting image is displayed in a full-screen modal and automatically embedded in PDF and Excel exports.
+
+## The 6M Categories
+
+The six branches of the fishbone correspond to the classic 6M framework. Each category has a dedicated textarea in the Ishikawa step. The internal key, Spanish label, and meaning are:
+
+<CardGroup cols={2}>
+  <Card title="Máquina" icon="cog">
+    **Key:** `maquina`  
+    Causes related to the machine, equipment, tooling, or fixtures involved in the failure.
+  </Card>
+  <Card title="Método" icon="clipboard-list">
+    **Key:** `metodo`  
+    Causes related to work instructions, procedures, processes, or methods in use.
+  </Card>
+  <Card title="Materiales" icon="box">
+    **Key:** `materiales`  
+    Causes related to raw materials, components, supplies, or consumables.
+  </Card>
+  <Card title="Mano de obra" icon="users">
+    **Key:** `manoObra`  
+    Causes related to the workforce — training, skill level, fatigue, or human error.
+  </Card>
+  <Card title="Medición" icon="chart-line">
+    **Key:** `medicion`  
+    Causes related to measurement systems, instrumentation, calibration, or data collection.
+  </Card>
+  <Card title="Medio ambiente" icon="leaf">
+    **Key:** `medioAmbiente`  
+    Causes related to the physical environment — temperature, humidity, dust, noise, or vibration.
+  </Card>
+</CardGroup>
+
+## Entering Causes
+
+Each of the six categories has a dedicated `<textarea>` element with an ID in the form `ishikawa-<key>` (for example, `ishikawa-maquina`). Type one or more potential causes in each textarea. You can separate multiple causes with commas or newlines — the `sanitizeKeywordEntries` function normalizes the separator to commas and removes duplicates and blank entries when the data is saved.
+
+Causes entered in the textareas are read from the DOM and written to `rcaData.ishikawa` when you click **Save** or navigate away from the Ishikawa step.
+
+## Generating the Diagram
+
+<Steps>
+  <Step title="Fill at least one category textarea">
+    Type potential causes into one or more of the six category textareas. The **Generate Diagram** button (`btn-generar-ishikawa`) is disabled until all six fields contain content.
+  </Step>
+  <Step title="Click Generate Diagram">
+    Click the **Generate Diagram** button. The application calls `generateIshikawaPreview`, which passes the current textarea values and the problem description from Problem Capture to `createIshikawaImage`. The renderer draws the fishbone on an off-screen canvas at 2× resolution and exports a PNG data URL.
+  </Step>
+  <Step title="View the diagram in the modal">
+    The generated image opens in a full-screen overlay (`ishikawa-viewer-modal`). The modal header shows the machine name and event date. Click anywhere outside the diagram container or press **Escape** to close the modal.
+  </Step>
+  <Step title="View the cached image on subsequent clicks">
+    After the first generation, the button label changes to **Ver diagrama** and its icon changes to an eye. Clicking it again re-opens the same cached image without re-rendering. The cache is invalidated if you edit any category textarea after generating (see below).
+  </Step>
+</Steps>
+
+## Saving Ishikawa Data
+
+Clicking the **Save** button (`saveIshikawa`) in the Ishikawa step performs the following operations in order:
+
+1. **Validates** that all six category textareas have content. If any are empty, a warning toast lists the missing category names and the save is aborted.
+2. **Sanitizes** entries — splits each textarea value using `splitTextValues`, deduplicates, and re-joins with commas. The cleaned value is written back to the textarea and stored in `rcaData.ishikawa`.
+3. **Refreshes** the inline diagram preview via `refreshIshikawaDiagram`.
+4. **Updates machine history** — if both a machine (`maquina`) and a problem description are present, calls `updateIshikawaForMachine` to merge the new causes into the persistent Ishikawa history for that machine.
+5. **Persists state** to `localStorage` via `persistCurrentState`.
+
+## Diagram Invalidation
+
+The cached diagram image is tied to the textarea values at the moment it was generated. Any `input` or `change` event on a category textarea after generation calls `invalidateIshikawaCache()`, which clears the cached PNG data URL. The **Ver diagrama** button reverts to **Generar diagrama** so you know a re-render is needed. Click **Generate Diagram** again to produce a fresh image reflecting the updated causes.
+
+## Ishikawa History
+
+Fault Diagnosis maintains a per-machine Ishikawa history in `localStorage` under the key `ishikawaHistory`. Each entry stores the most recently saved causes for a given machine along with the associated problem text. When multiple analyses are saved for the same machine, the causes from each session are **merged** — new values are appended and duplicates are removed — so the history grows to represent the full knowledge accumulated across all investigations.
+
+The history is read by the **full PDF export** (`exportAllPDF`) to include a historical Ishikawa section for each machine in the multi-analysis report.
+
+```typescript
+// From ishikawaHistory.ts — how causes are merged across sessions
+const all = [...existingVal.split(/,\s*/), ...newVal.split(/,\s*/)].filter(Boolean);
+merged[cat] = uniqueValues(all).join(', ');
+```
+
+<Tip>
+  Save your Ishikawa data (click **Save** in the Ishikawa step) before exporting to PDF. The PDF export reads causes from `rcaData.ishikawa` and the machine history — unsaved textarea content that has not been committed to state will not appear in the exported document or in the machine's Ishikawa history.
+</Tip>

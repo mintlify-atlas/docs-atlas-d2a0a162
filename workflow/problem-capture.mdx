@@ -1,0 +1,97 @@
+---
+title: "Problem Capture: Record Machine Failures Systematically"
+sidebarTitle: "Problem Capture"
+description: "The Problem Capture step collects machine identity, failure dates, downtime, symptoms, and responsible engineer — the context that anchors the entire RCA analysis."
+---
+
+Problem Capture is the first and mandatory step of every root cause analysis in Fault Diagnosis. It establishes the factual context — which machine failed, when it failed, how long it was out of service, and who is accountable — that every subsequent step references. All downstream tabs (Ishikawa Diagram, 5 Whys, and Action Plan) remain locked until this step contains at least a problem description.
+
+## Fields
+
+The Problem Capture form maps to the `RCACaptura` interface in the application state. The fields are described below.
+
+<ParamField path="maquina" type="string">
+  The machine or equipment identifier. Rendered as a dropdown (`<select>`) populated from the configured machine list. Used in the Ishikawa history index and shown in the diagram header and PDF export.
+</ParamField>
+
+<ParamField path="fecha" type="string[]">
+  The event date or date range. Stored internally as a JSON array of ISO-format strings (`YYYY-MM-DD`). A single date is stored as a one-element array; a range is stored as a two-element array. The custom date picker component handles both modes automatically.
+</ParamField>
+
+<ParamField path="tiempoParo" type="string">
+  Downtime entered in minutes (e.g., `"90"`). The application formats it for display as `1h 30min` using the internal `formatTiempoParo` helper. Raw minutes are stored in state.
+</ParamField>
+
+<ParamField path="problema" type="string" required>
+  A description of the problem or failure. **This field is required.** The Ishikawa, 5 Whys, and Action Plan tabs remain locked with `pointer-events: none` until this field contains content. The value also populates the Problem box in the rendered Ishikawa fishbone diagram.
+</ParamField>
+
+<ParamField path="sintomas" type="string">
+  Observed symptoms at the time of the failure. Free-text textarea.
+</ParamField>
+
+<ParamField path="responsable" type="string">
+  The name of the engineer or technician responsible for the investigation or corrective action.
+</ParamField>
+
+<ParamField path="indicador" type="string">
+  The affected KPI or performance indicator. Rendered as a group of checkboxes; the selected values are joined with commas and stored as a single comma-separated string in the hidden `indicador` input via `syncIndicador()`.
+</ParamField>
+
+<ParamField path="ordenMantto" type="string">
+  The maintenance work order number associated with this event.
+</ParamField>
+
+<ParamField path="requisicion" type="string">
+  The requisition number if parts or services were requested as part of the response.
+</ParamField>
+
+<ParamField path="codigoProducto" type="string">
+  The product code being processed or manufactured when the failure occurred.
+</ParamField>
+
+## Date Picker
+
+The date field uses a custom date picker component (`renderDatepicker`) rendered inside the `fechaEvento-container` element. It supports two selection modes:
+
+- **Single date** — click a day to select it. Stored as `["YYYY-MM-DD"]`.
+- **Date range** — click a start date and then an end date. Stored as `["YYYY-MM-DD", "YYYY-MM-DD"]`.
+
+The selected dates are written to a hidden `<input type="hidden">` inside the container so that `getDatepickerValue('fechaEvento-container')` can read them back when saving. On load, the date picker is initialized with today's date if no prior value exists.
+
+## Auto-Save
+
+<Note>
+  Every `input` and `change` event on any Problem Capture field triggers `persistCurrentState()`, which serializes the current `rcaData` object to `localStorage` under the key `rcaData`. There is no manual save button for individual fields. If you close the browser tab and return, the wizard reloads exactly where you left off.
+</Note>
+
+## Unlocking the Next Step
+
+The **Next** button in the step navigation bar and all downstream tab buttons are gated on the content of the `descripcionProblema` textarea (which maps to `problema` in state). Every `input` and `change` event on that textarea calls `updateNextButtonState('captura')`, which enables or disables the Next button in real time. When the field has content, `updateTabLockState()` also removes the `tab-locked` class from `tab-ishikawa`, `tab-5whys`, and `tab-plan`.
+
+```typescript
+// Simplified from navigation.ts
+export function updateNextButtonState(tabId: string): void {
+  const nextBtn = document.getElementById('step-nav-next') as HTMLButtonElement | null;
+  if (!nextBtn) return;
+
+  if (tabId === 'captura') {
+    const problema = (document.getElementById('descripcionProblema') as HTMLTextAreaElement)
+      ?.value?.trim() || '';
+    nextBtn.disabled = !problema;
+  } else {
+    nextBtn.disabled = false;
+  }
+}
+```
+
+## Saving vs Auto-Save
+
+Fault Diagnosis uses two distinct persistence mechanisms that serve different purposes:
+
+| Mechanism | Trigger | Storage | Scope |
+|---|---|---|---|
+| **Auto-save** | Every `input`/`change` event | `localStorage` (`rcaData` key) | In-progress wizard state only |
+| **Save Analysis** | Clicking **Save Analysis** in the Action Plan step | Server JSON file + Vercel Blob | Committed record visible in the Data Table |
+
+Auto-save keeps your work safe across browser refreshes and accidental tab closures. It does **not** create an entry in the Data Table. Only clicking **Save Analysis** at the end of the Action Plan step commits the record to the server, where it appears alongside all other saved analyses and can be exported.

@@ -1,0 +1,287 @@
+---
+title: "Data Model: TypeScript Interfaces for RCA Records"
+sidebarTitle: "Data Model"
+description: "Complete reference for the TypeScript data model used by Fault Diagnosis — RCAData, RCACaptura, RCAWhys, RCAIshikawa, RCAAcciones, Accion, and AnalysisEntry interfaces."
+---
+
+All analysis data in Fault Diagnosis is typed via TypeScript interfaces defined in `src/state/store.ts`. These types are used throughout the application for state management, localStorage persistence, REST API serialization, PDF/Excel export, and the Ishikawa canvas renderer. Understanding the shape of each interface is essential when working with saved analyses, building export pipelines, or extending the wizard.
+
+---
+
+## `RCAData` — Top-level analysis record
+
+`RCAData` is the root type for an in-progress or saved analysis. Every analysis entry wraps one `RCAData` object.
+
+```typescript
+interface RCAData {
+  captura:   RCACaptura;
+  whys:      RCAWhys;
+  ishikawa:  RCAIshikawa;
+  acciones:  RCAAcciones;
+}
+```
+
+<ResponseField name="captura" type="RCACaptura" required>
+  Problem capture fields — machine, downtime, problem description, symptoms, and administrative metadata.
+</ResponseField>
+
+<ResponseField name="whys" type="RCAWhys" required>
+  5 Whys analysis — individual why texts, the active wizard level, and the derived root cause.
+</ResponseField>
+
+<ResponseField name="ishikawa" type="RCAIshikawa" required>
+  Fishbone diagram causes — one free-text field per category (machine, method, materials, labor, measurement, environment).
+</ResponseField>
+
+<ResponseField name="acciones" type="RCAAcciones" required>
+  Action plan — separate arrays of corrective and preventive action items.
+</ResponseField>
+
+---
+
+## `RCACaptura` — Problem capture fields
+
+```typescript
+interface RCACaptura {
+  fecha?:           string[];   // ISO date strings, e.g. ["2025-01-12"]
+  maquina?:         string;     // Machine / equipment identifier
+  tiempoParo?:      string;     // Downtime in minutes (stored as string)
+  problema?:        string;     // Problem description (required to unlock next steps)
+  sintomas?:        string;     // Comma/newline-separated symptom list
+  responsable?:     string;     // Responsible engineer
+  indicador?:       string;     // Comma-separated affected KPIs
+  ordenMantto?:     string;     // Maintenance order number
+  requisicion?:     string;     // Requisition number
+  codigoProducto?:  string;     // Product code
+}
+```
+
+<ResponseField name="fecha" type="string[]">
+  Array of ISO date strings. A single date produces a one-element array; a date range produces two elements `[from, to]`. Use `formatDate()` from `store.ts` to render this field as a human-readable string.
+</ResponseField>
+
+<ResponseField name="maquina" type="string">
+  Free-text machine or equipment identifier (e.g. `"CNC-04"`, `"Línea 2"`).
+</ResponseField>
+
+<ResponseField name="tiempoParo" type="string">
+  Downtime stored as a string representing minutes (e.g. `"90"`). Use `formatTiempoParo()` internally to render as `"1h 30min"`.
+</ResponseField>
+
+<ResponseField name="problema" type="string">
+  Human-readable problem description. **This field must be filled before the wizard allows progression to subsequent steps.** `hasCapturaData()` checks this field specifically.
+</ResponseField>
+
+<ResponseField name="sintomas" type="string">
+  Free-text list of symptoms, separated by commas or newlines.
+</ResponseField>
+
+<ResponseField name="responsable" type="string">
+  Name of the engineer or team responsible for the analysis.
+</ResponseField>
+
+<ResponseField name="indicador" type="string">
+  Comma-separated list of affected KPIs (e.g. `"OEE, MTTR"`).
+</ResponseField>
+
+<ResponseField name="ordenMantto" type="string">
+  Maintenance order number from the CMMS.
+</ResponseField>
+
+<ResponseField name="requisicion" type="string">
+  Purchasing requisition number associated with spare parts or repairs.
+</ResponseField>
+
+<ResponseField name="codigoProducto" type="string">
+  Product code affected by the downtime event.
+</ResponseField>
+
+---
+
+## `RCAWhys` — 5 Whys analysis
+
+```typescript
+interface RCAWhys {
+  why1:        string;
+  why2:        string;
+  why3:        string;
+  why4:        string;
+  why5:        string;
+  wizardLevel: number;   // Active level (1–5) or 0 when the wizard is completed
+  causaRaiz?:  string;   // Optional override; usually derived from the last filled why
+}
+```
+
+<ResponseField name="why1 … why5" type="string">
+  The individual "why" answers at each level. Use `getWhy(whys, i)` and `setWhy(whys, i, value)` to read and write these by level number instead of accessing the string keys directly.
+</ResponseField>
+
+<ResponseField name="wizardLevel" type="number">
+  The currently active why level (1–5). A value of `0` means the wizard has been explicitly completed by the user. Check completion with `isWizardCompleted()`.
+</ResponseField>
+
+<ResponseField name="causaRaiz" type="string">
+  Optional manual override for the root cause label. When absent, `getCurrentCauseSummary()` derives the root cause from the deepest non-empty why.
+</ResponseField>
+
+<Note>
+  `wizardLevel === 0` signals that the user has clicked "Complete" in the 5 Whys
+  wizard. `getCurrentCauseSummary()` returns the text of the deepest level that
+  has content, regardless of `wizardLevel`.
+</Note>
+
+---
+
+## `RCAIshikawa` — Fishbone diagram categories
+
+```typescript
+interface RCAIshikawa {
+  maquina?:       string;   // Machine causes
+  metodo?:        string;   // Method causes
+  materiales?:    string;   // Materials causes
+  manoObra?:      string;   // Man / Labor causes
+  medicion?:      string;   // Measurement causes
+  medioAmbiente?: string;   // Environment causes
+  [key: string]: string | undefined;
+}
+```
+
+Each field holds free-text content for one fishbone category. The index signature `[key: string]: string | undefined` allows dynamic category access (e.g. `ishikawa[categoryKey]`) used by the canvas renderer and the data table builder.
+
+<ResponseField name="maquina" type="string">Causes related to machinery or equipment.</ResponseField>
+<ResponseField name="metodo" type="string">Causes related to process methods or procedures.</ResponseField>
+<ResponseField name="materiales" type="string">Causes related to raw materials or components.</ResponseField>
+<ResponseField name="manoObra" type="string">Causes related to human labor or operator skill.</ResponseField>
+<ResponseField name="medicion" type="string">Causes related to measurement systems or calibration.</ResponseField>
+<ResponseField name="medioAmbiente" type="string">Causes related to the environment (temperature, humidity, cleanliness, etc.).</ResponseField>
+
+---
+
+## `Accion` — Individual action item
+
+```typescript
+interface Accion {
+  descripcion:  string;
+  responsable:  string;
+  fecha:        string;                              // ISO date string
+  prioridad:    'alta' | 'media' | 'baja';
+  estado?:      'listo' | 'en_proceso' | 'pendiente';
+}
+```
+
+<ResponseField name="descripcion" type="string" required>
+  Description of the action to be taken.
+</ResponseField>
+
+<ResponseField name="responsable" type="string" required>
+  Name of the person responsible for carrying out the action.
+</ResponseField>
+
+<ResponseField name="fecha" type="string" required>
+  Target completion date stored as an ISO date string (`YYYY-MM-DD`). Render with `formatDate()`.
+</ResponseField>
+
+<ResponseField name="prioridad" type='"alta" | "media" | "baja"' required>
+  Priority level. Rendered as colored badges in the data table: red (`alta`), amber (`media`), green (`baja`).
+</ResponseField>
+
+<ResponseField name="estado" type='"listo" | "en_proceso" | "pendiente"'>
+  Current execution status. Defaults to `"pendiente"` when not set.
+</ResponseField>
+
+---
+
+## `RCAAcciones` — Action plan
+
+```typescript
+interface RCAAcciones {
+  correctivas: Accion[];   // Corrective actions
+  preventivas: Accion[];   // Preventive actions
+}
+```
+
+<ResponseField name="correctivas" type="Accion[]" required>
+  Array of corrective actions — steps taken to fix the immediate failure.
+</ResponseField>
+
+<ResponseField name="preventivas" type="Accion[]" required>
+  Array of preventive actions — steps taken to prevent recurrence.
+</ResponseField>
+
+---
+
+## `AnalysisEntry` — Saved record wrapper
+
+```typescript
+interface AnalysisEntry {
+  id:       string;   // UUID or timestamp-based fallback
+  savedAt:  string;   // ISO datetime when the record was saved
+  data:     RCAData;
+}
+```
+
+<ResponseField name="id" type="string">
+  Unique identifier for the entry. Generated with `crypto.randomUUID()` when available; falls back to a base-36 timestamp plus random suffix when the Web Crypto API is unavailable.
+</ResponseField>
+
+<ResponseField name="savedAt" type="string">
+  ISO 8601 datetime string produced by `new Date().toISOString()` at the moment the entry was persisted.
+</ResponseField>
+
+<ResponseField name="data" type="RCAData">
+  The full RCA analysis snapshot at the time of saving.
+</ResponseField>
+
+---
+
+## `ParetoItem`
+
+Used by the Pareto chart feature to track root cause frequency across multiple saved analyses.
+
+```typescript
+interface ParetoItem {
+  causa:      string;   // Root cause text
+  frecuencia: number;   // Occurrence count
+}
+```
+
+<ResponseField name="causa" type="string">
+  The root cause text (derived from `getCurrentCauseSummary()` at export time).
+</ResponseField>
+
+<ResponseField name="frecuencia" type="number">
+  The number of times this root cause has appeared across exported analyses.
+</ResponseField>
+
+---
+
+## Ishikawa Category Configuration
+
+The `ISHIKAWA_CATEGORY_CONFIG` record maps each category key to its display label and Font Awesome icon class. `CATEGORY_ORDER` defines the deterministic rendering order used by both the canvas fishbone diagram and the data table.
+
+```typescript
+const ISHIKAWA_CATEGORY_CONFIG: Record<string, IshikawaCategoryConfig> = {
+  maquina:       { label: 'Máquina',        icon: 'fas fa-cog' },
+  metodo:        { label: 'Método',         icon: 'fas fa-clipboard-list' },
+  materiales:    { label: 'Materiales',     icon: 'fas fa-box' },
+  manoObra:      { label: 'Mano de obra',   icon: 'fas fa-users' },
+  medicion:      { label: 'Medición',       icon: 'fas fa-chart-line' },
+  medioAmbiente: { label: 'Medio ambiente', icon: 'fas fa-leaf' },
+};
+
+const CATEGORY_ORDER: string[] = Object.keys(ISHIKAWA_CATEGORY_CONFIG);
+```
+
+`IshikawaCategoryConfig` is a simple two-field interface:
+
+```typescript
+interface IshikawaCategoryConfig {
+  label: string;   // Localized display label
+  icon:  string;   // Font Awesome class string, e.g. 'fas fa-cog'
+}
+```
+
+<Tip>
+  Always iterate categories using `CATEGORY_ORDER` rather than `Object.keys(ishikawa)` to
+  guarantee a consistent layout in both the canvas diagram and the exported PDF/Excel files.
+</Tip>

@@ -1,0 +1,236 @@
+---
+title: "REST API Endpoints for Analysis Storage"
+sidebarTitle: "API Endpoints"
+description: "Fault Diagnosis exposes five REST endpoints for saving, loading, checking, updating, and deleting analysis records — served by Vite middleware locally and Vercel functions in production."
+---
+
+The application exposes a small REST API under `/api/` that handles analysis persistence. In development, these routes are handled by a custom Vite middleware plugin (`analysisStoragePlugin`) registered in `vite.config.ts`, which reads from and writes to `analyses/analisis.json` on the local filesystem. In production on Vercel, the same routes are served by serverless functions in the `api/` directory, using [Vercel Blob](https://vercel.com/docs/storage/vercel-blob) (`analysis.json`) as the backing store.
+
+---
+
+## GET /api/load-analysis
+
+Returns all saved analysis entries as a JSON array.
+
+**Request:** No body required.
+
+**Response 200 — entries found:**
+
+```json
+{
+  "analyses": [
+    {
+      "id": "uuid",
+      "savedAt": "2025-01-12T10:00:00.000Z",
+      "data": { "captura": {}, "whys": {}, "ishikawa": {}, "acciones": {} }
+    }
+  ]
+}
+```
+
+**Response 200 — no entries:**
+
+```json
+{ "analyses": [] }
+```
+
+<Note>
+  The response is normalized from legacy on-disk formats before being returned.
+  The middleware handles three historical shapes: a bare `{ analyses: [...] }`
+  wrapper (current format), a buggy double-wrapped `{ id, savedAt, data: { analyses: [...] } }`,
+  and the original single-entry `{ id, savedAt, data: { captura, whys, ... } }`.
+  All three are transparently converted to `{ analyses: AnalysisEntry[] }`.
+</Note>
+
+---
+
+## POST /api/save-analysis
+
+Replaces the entire analyses list with the provided array. This is the primary write endpoint — the client loads the existing list, appends the new entry, then sends the complete updated array.
+
+**Request body:**
+
+```json
+{
+  "analyses": [
+    {
+      "id": "uuid",
+      "savedAt": "2025-01-12T10:00:00.000Z",
+      "data": { "captura": {}, "whys": {}, "ishikawa": {}, "acciones": {} }
+    }
+  ]
+}
+```
+
+**Response 200:**
+
+```json
+{ "success": true, "id": "analisis", "filename": "analisis.json" }
+```
+
+In production the Vercel handler returns `count` (number of entries written) instead of `id` and `filename`, but the `success: true` shape is the same.
+
+---
+
+## GET /api/check-analysis
+
+Checks whether any analyses are saved without returning the full payload. Useful for showing/hiding the "Load analysis" button on initial load.
+
+**Request:** No body required.
+
+**Response 200:**
+
+```json
+{ "exists": true, "count": 3 }
+```
+
+If no file exists, both `exists` and `count` are falsy:
+
+```json
+{ "exists": false, "count": 0 }
+```
+
+---
+
+## DELETE /api/delete-analysis
+
+Deletes all saved analyses — removes `analisis.json` in development, or calls `del()` on the Vercel Blob object in production.
+
+**Request:** No body required.
+
+**Response 200 — success:**
+
+```json
+{ "success": true }
+```
+
+**Response 404 — file not found (development only):**
+
+```json
+{ "error": "Analysis not found" }
+```
+
+<Warning>
+  This operation is irreversible. The client also calls
+  `localStorage.removeItem('savedAnalyses')` after a successful delete to keep
+  the local fallback in sync.
+</Warning>
+
+---
+
+## PUT /api/update-analysis
+
+Overwrites the analyses file with a new list. Semantically equivalent to `POST /api/save-analysis` but uses PUT semantics to signal a full replacement of an existing resource. Returns a 404 if no file currently exists (development) or an empty array (production).
+
+**Request body:** Same shape as `POST /api/save-analysis`.
+
+**Response 200:**
+
+```json
+{ "success": true, "id": "analisis" }
+```
+
+**Response 404 — no existing file (development only):**
+
+```json
+{ "error": "Analysis not found" }
+```
+
+---
+
+## Error Handling
+
+All endpoints return a JSON error object with an appropriate HTTP status code on unexpected failures:
+
+```json
+{ "error": "Descriptive error message" }
+```
+
+| Status | Meaning |
+|--------|---------|
+| `405`  | Wrong HTTP method for the route |
+| `404`  | Resource not found (development middleware only) |
+| `500`  | Unhandled server error (development middleware only) |
+
+---
+
+## Production Fallback
+
+<Note>
+  When `BLOB_READ_WRITE_TOKEN` is not set in the Vercel environment, or when
+  Vercel Blob throws an unexpected error, every production endpoint returns HTTP
+  200 with `{ "blobUnavailable": true }` instead of an error status. The client
+  detects this flag inside `apiFetch` and falls back to `localStorage`
+  transparently — no user-visible error is shown.
+</Note>
+
+To enable server-side persistence on Vercel:
+
+<Steps>
+  <Step title="Create a Blob store">
+    In the Vercel dashboard, go to **Storage → Create → Blob** and attach the store to your project.
+  </Step>
+  <Step title="Copy the token">
+    Copy the generated `BLOB_READ_WRITE_TOKEN` value from the store's settings page.
+  </Step>
+  <Step title="Add the environment variable">
+    Under **Project Settings → Environment Variables**, add `BLOB_READ_WRITE_TOKEN` for the Production (and optionally Preview) environment.
+  </Step>
+  <Step title="Redeploy">
+    Trigger a new deployment so the serverless functions pick up the new variable.
+  </Step>
+</Steps>
+
+---
+
+## Client Usage
+
+The `analysisStorage` service (`src/services/analysisStorage.ts`) wraps every endpoint through a shared `apiFetch` helper:
+
+```typescript
+async function apiFetch<T>(url: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: res.statusText }));
+    throw new Error(err.error || 'Error en la comunicación con el servidor');
+  }
+  const data = await res.json();
+  if (data && typeof data === 'object' && (data as any).blobUnavailable) {
+    throw new Error('Almacenamiento en servidor no disponible');
+  }
+  return data;
+}
+```
+
+The three primary consumers are:
+
+**`saveAnalysisFile(data: RCAData): Promise<void>`** — loads the current list, appends a new `AnalysisEntry`, and calls `POST /api/save-analysis`. Falls back to `localStorage` if either the load or the save fails.
+
+```typescript
+// Simplified flow
+const existing = await apiFetch<{ analyses: AnalysisEntry[] }>('/api/load-analysis');
+existing.analyses.push(newEntry);
+await apiFetch('/api/save-analysis', {
+  method: 'POST',
+  body: JSON.stringify({ analyses: existing.analyses }),
+});
+```
+
+**`loadAnalysis(): Promise<AnalysisEntry[]>`** — calls `GET /api/load-analysis` and returns the array. Falls back to `lsLoadAll()` on any network or Blob error.
+
+```typescript
+const { analyses } = await apiFetch<{ analyses: AnalysisEntry[] }>('/api/load-analysis');
+return analyses;
+```
+
+**`checkAnalysisFile(): Promise<{ exists: boolean; count: number }>`** — calls `GET /api/check-analysis`. If the server reports `exists: false`, additionally checks `localStorage` and returns the local count.
+
+```typescript
+const apiResult = await apiFetch<CheckResult>('/api/check-analysis');
+if (apiResult.exists) return apiResult;
+const local = lsLoadAll();
+return { exists: local.length > 0, count: local.length };
+```

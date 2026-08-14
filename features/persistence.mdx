@@ -1,0 +1,121 @@
+---
+title: "Data Persistence: Auto-Save, JSON, and Vercel Blob"
+sidebarTitle: "Persistence"
+description: "Fault Diagnosis uses a three-layer storage strategy: in-memory state, localStorage auto-save for the active wizard, and server-side JSON or Vercel Blob for committed analyses."
+---
+
+Fault Diagnosis uses a **three-layer persistence model** to ensure your work is never lost. The active wizard draft is continuously auto-saved to `localStorage` as you type. Completed analyses are explicitly committed to the server (or Vercel Blob in production). An in-memory state layer drives the reactive UI. Each layer has clear responsibilities, and every server operation has a `localStorage` fallback.
+
+## Storage Layers
+
+<Tabs>
+  <Tab title="In-Memory State">
+    ### Reactive in-memory state (store.ts)
+
+    The module `src/state/store.ts` holds two top-level mutable variables:
+
+    ```typescript
+    export let rcaData: RCAData;           // active wizard draft
+    export let savedAnalyses: AnalysisEntry[]; // all committed analyses
+    ```
+
+    `rcaData` is the source of truth for the wizard form. Every wizard component reads from and writes to this object. `savedAnalyses` is the in-memory mirror of the server list and is used by the Data Table, Pareto chart, and export functions.
+
+    Both variables are **lost on page reload** unless they have been persisted to localStorage or the server first.
+
+    Setter functions (`setRcaData`, `setSavedAnalyses`, `setSelectedAnalysisIndex`) are provided so external modules can update state in a controlled way without direct mutation of the exported `let` bindings.
+  </Tab>
+  <Tab title="localStorage">
+    ### localStorage auto-save
+
+    The following keys are maintained in `localStorage`:
+
+    | Key | Type | Written by | Read at |
+    |-----|------|-----------|---------|
+    | `rcaData` | JSON (`RCAData`) | `persistCurrentState()` on every input event | Page load — restores in-progress wizard |
+    | `savedAnalyses` | JSON (`AnalysisEntry[]`) | `lsSaveAll()` after every server write | `lsLoadAll()` as fallback when server is unreachable |
+    | `paretoHistory` | JSON (`Record<string, Record<string, number>>`) | `recordRootCauseForPareto()` on PDF/Excel export | `getParetoHistory()` when rendering charts |
+    | `rcaCurrentStep` | string | Wizard step navigation | Page load — restores last active step |
+    | `wizardCleared` | string (`'true'`) | After wizard clear action | Page load — prevents auto-fill of a cleared form |
+
+    All `localStorage` operations are wrapped in try/catch blocks. If storage is full or unavailable the operation is silently skipped so the rest of the application continues to function.
+  </Tab>
+  <Tab title="Server / Vercel Blob">
+    ### Server-side persistence
+
+    In **development**, a Vite middleware intercepts API calls and reads/writes analyses as a JSON file at `analyses/analisis.json` in the project root.
+
+    In **production** (Vercel), the same API surface (`/api/save-analysis`, `/api/load-analysis`, `/api/delete-analysis`, `/api/check-analysis`) routes requests to Vercel Blob storage.
+
+    The storage service (`src/services/analysisStorage.ts`) abstracts the difference: every API call goes through `apiFetch<T>(url, options?)`, which throws on non-OK responses. If the API is unreachable, the catch block falls back to the `localStorage` helpers automatically.
+  </Tab>
+</Tabs>
+
+## Auto-Save Behavior
+
+`persistCurrentState()` is called on every input and change event across all four wizard steps. It ensures the active draft is never lost.
+
+```typescript
+export function persistCurrentState(): void {
+  reindexAcciones('correctiva');  // re-numbers action DOM IDs after any deletion
+  reindexAcciones('preventiva');
+  rcaData.acciones = {
+    correctivas: getAccionesFromDOM('correctiva'), // reads current DOM values
+    preventivas: getAccionesFromDOM('preventiva'),
+  };
+  localStorage.setItem('rcaData', JSON.stringify(rcaData));
+}
+```
+
+On page load, `localStorage.getItem('rcaData')` is read and, if present, used to restore the in-progress wizard — provided the `wizardCleared` flag is not set to `'true'`.
+
+## Committing an Analysis
+
+Saving an analysis creates a new `AnalysisEntry` and appends it to the existing list on the server.
+
+```typescript
+// Append a new entry
+export async function saveAnalysisFile(data: RCAData): Promise<void>
+
+// Update an existing entry by its UUID
+export async function updateEntryById(id: string, data: RCAData): Promise<void>
+```
+
+`saveAnalysisFile` generates a UUID using `crypto.randomUUID()` (with a `Date.now().toString(36)` fallback for environments that do not support the Web Crypto API). It then:
+
+1. Loads the current list from the server (or localStorage fallback).
+2. Appends the new entry.
+3. POSTs the full updated list to `/api/save-analysis`.
+4. Mirrors the updated list to `localStorage` via `lsSaveAll`.
+
+`updateEntryById` follows the same read-modify-write pattern but replaces an existing entry in-place rather than appending. It is used by the inline editor in the Data Table to auto-sync changes back to the server.
+
+## localStorage Keys Reference
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `rcaData` | JSON (`RCAData`) | Active wizard draft — restored on page load |
+| `savedAnalyses` | JSON (`AnalysisEntry[]`) | Mirror of server analyses list — used as fallback when API is unavailable |
+| `paretoHistory` | JSON (`Record<string, Record<string, number>>`) | Root cause frequency per machine, accumulated on each PDF/Excel export |
+| `rcaCurrentStep` | string | Last active wizard step: `'captura'` \| `'ishikawa'` \| `'5whys'` \| `'plan'` |
+| `wizardCleared` | string | Set to `'true'` after the wizard is explicitly cleared, preventing the cleared form from being auto-restored on reload |
+
+## AnalysisEntry Structure
+
+Every committed analysis is wrapped in an `AnalysisEntry` envelope before being stored:
+
+```typescript
+interface AnalysisEntry {
+  id: string;       // UUID (crypto.randomUUID) or timestamp-based fallback
+  savedAt: string;  // ISO 8601 datetime string, e.g. "2025-01-12T14:30:00.000Z"
+  data: RCAData;    // full RCA data: captura, whys, ishikawa, acciones
+}
+```
+
+The `savedAt` field is updated to the current time whenever `updateEntryById` modifies an existing entry.
+
+## Fallback Behavior
+
+<Note>
+  All storage operations include localStorage fallbacks. If the API is unreachable — for example when running a static build without a Vite dev server or Vercel Functions — `saveAnalysisFile`, `loadAnalysis`, `updateEntryById`, and `deleteAnalysisById` all catch the network error and operate on the `savedAnalyses` localStorage key instead. The application continues to work fully offline with localStorage only; the only difference is that data does not persist across browsers or devices.
+</Note>
